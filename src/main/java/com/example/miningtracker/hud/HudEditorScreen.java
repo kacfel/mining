@@ -31,7 +31,7 @@ public final class HudEditorScreen extends Screen {
     private int dragOffsetY = 0;
 
     public HudEditorScreen(Screen parent) {
-        super(Component.literal("Edytor HUD - Mining Tracker"));
+        super(Component.literal("HUD Editor - Mining Tracker"));
         this.parent = parent;
         this.config = MiningTrackerConfig.getInstance();
         this.hudOverlay = MiningTrackerClient.getHudOverlay();
@@ -77,7 +77,7 @@ public final class HudEditorScreen extends Screen {
         graphics.fill(barX, barY, barX + barW, barY + barH, PANEL_BG);
         drawOutline(graphics, barX, barY, barX + barW, barY + barH, PANEL_BORDER);
 
-        String info = String.format(Locale.ROOT, "X: %d  Y: %d  Skala: %.2fx  (Scroll = skala)", hudX, hudY, scale);
+        String info = String.format(Locale.ROOT, "X: %d  Y: %d  Scale: %.2fx  (Scroll = scale)", hudX, hudY, scale);
         graphics.text(this.font, info, barX + 10, barY + 7, 0xFFCBD5E1, false);
 
         int resetBtnX = barX + 10;
@@ -87,7 +87,7 @@ public final class HudEditorScreen extends Screen {
         boolean resetHovered = isInRect(mouseX, mouseY, resetBtnX, resetBtnY, resetBtnW, resetBtnH);
         graphics.fill(resetBtnX, resetBtnY, resetBtnX + resetBtnW, resetBtnY + resetBtnH, resetHovered ? BUTTON_HOVER : BUTTON_BG);
         drawOutline(graphics, resetBtnX, resetBtnY, resetBtnX + resetBtnW, resetBtnY + resetBtnH, PANEL_BORDER);
-        drawCenteredText(graphics, "Resetuj pozycję", resetBtnX + resetBtnW / 2, resetBtnY + 5, 0xFFF8FAFC);
+        drawCenteredText(graphics, "Reset Position", resetBtnX + resetBtnW / 2, resetBtnY + 5, 0xFFF8FAFC);
 
         int doneBtnX = barX + barW - 145;
         int doneBtnY = barY + 20;
@@ -96,7 +96,7 @@ public final class HudEditorScreen extends Screen {
         boolean doneHovered = isInRect(mouseX, mouseY, doneBtnX, doneBtnY, doneBtnW, doneBtnH);
         graphics.fill(doneBtnX, doneBtnY, doneBtnX + doneBtnW, doneBtnY + doneBtnH, doneHovered ? 0xFF0284C7 : 0xFF0369A1);
         drawOutline(graphics, doneBtnX, doneBtnY, doneBtnX + doneBtnW, doneBtnY + doneBtnH, ACCENT_CYAN);
-        drawCenteredText(graphics, "Gotowe (Zapisz)", doneBtnX + doneBtnW / 2, doneBtnY + 5, 0xFFFFFFFF);
+        drawCenteredText(graphics, "Done (Save)", doneBtnX + doneBtnW / 2, doneBtnY + 5, 0xFFFFFFFF);
     }
 
     @Override

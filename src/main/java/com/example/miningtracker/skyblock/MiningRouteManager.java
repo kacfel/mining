@@ -45,7 +45,7 @@ public final class MiningRouteManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Type WAYPOINT_LIST_TYPE = new TypeToken<List<RouteWaypoint>>() {}.getType();
     private static final Pattern COORD_LINE_PATTERN = Pattern.compile("(-?\\d+)[,\\s]+(-?\\d+)[,\\s]+(-?\\d+)");
-    private static final String DEFAULT_ROUTE_NAME = "Domyślna";
+    private static final String DEFAULT_ROUTE_NAME = "Default";
     private static final long POWDER_CHEST_WAIT_EXPIRY_MS = 6_000L;
     private static final long PUZZLER_EXPIRY_MS = 60_000L;
 
@@ -549,7 +549,7 @@ public final class MiningRouteManager {
 
         firstCompassOrigin = null;
         firstCompassDir = null;
-        addStructureMarker(resultPos, "Struktura (Kompas)", 0xFFFACC15);
+        addStructureMarker(resultPos, "Structure (Compass)", 0xFFFACC15);
         return new TriangulationResult(2, resultPos);
     }
 
@@ -600,7 +600,7 @@ public final class MiningRouteManager {
     }
 
     public enum CorpseKind {
-        LAPIS("Lapis (Darmowy)", 0xFF3B82F6),
+        LAPIS("Lapis (Free)", 0xFF3B82F6),
         UMBER("Umber (Umber Key)", 0xFFF59E0B),
         TUNGSTEN("Tungsten (Tungsten Key)", 0xFFD1D5DB),
         VANGUARD("Vanguard (Skeleton Key)", 0xFF22D3EE);

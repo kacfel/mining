@@ -240,9 +240,9 @@ public final class MiningHudOverlay implements HudElement {
 
         if (config.isShowWindDirection() && !sb.windDirection().isEmpty()) {
             if (sb.facingWind()) {
-                addLine("Wiatr (" + sb.windDirection() + "): OK (+600 Speed)", COLOR_TEMPO);
+                addLine("Wind (" + sb.windDirection() + "): OK (+600 Speed)", COLOR_TEMPO);
             } else {
-                addLine("Wiatr: Obróć się -> " + sb.windDirection(), COLOR_SPEED);
+                addLine("Wind: Face -> " + sb.windDirection(), COLOR_SPEED);
             }
         }
 
@@ -250,21 +250,21 @@ public final class MiningHudOverlay implements HudElement {
                 && sb.lobbyDay() >= 0
                 && sb.areaName().toLowerCase(Locale.ROOT).contains("hollows")) {
             int dayColor = sb.lobbyDay() >= 11 ? COLOR_ALERT_RED : (sb.lobbyDay() >= 8 ? COLOR_SPEED : 0xFFCBD5E1);
-            addLine("Lobby: Dzień " + sb.lobbyDay(), dayColor);
+            addLine("Lobby: Day " + sb.lobbyDay(), dayColor);
         }
 
         if (config.isShowSession()) {
-            addLine("Sesja: " + formatCount(mining.sessionBlocksMined(), compact), COLOR_SESSION);
+            addLine("Session: " + formatCount(mining.sessionBlocksMined(), compact), COLOR_SESSION);
         }
         if (config.isShowBph()) {
             if (!mining.warmupComplete()) {
-                addLine("Tempo: Obliczanie...", COLOR_TEMPO);
+                addLine("Rate: Calculating...", COLOR_TEMPO);
             } else {
-                addLine("Tempo: ~" + formatBph(mining.bph()), COLOR_TEMPO);
+                addLine("Rate: ~" + formatBph(mining.bph()), COLOR_TEMPO);
             }
         }
         if (config.isShowTotal()) {
-            addLine("Łącznie: " + formatCount(mining.totalBlocksMined(), compact), COLOR_TOTAL);
+            addLine("Total: " + formatCount(mining.totalBlocksMined(), compact), COLOR_TOTAL);
         }
 
         boolean showSkyblockStats = !config.isShowStatsOnlyWithTool() || holdingTool;
@@ -316,7 +316,7 @@ public final class MiningHudOverlay implements HudElement {
                     if (pct <= config.getLowFuelThresholdPct()) {
                         fuelColor = COLOR_ALERT_RED;
                     }
-                    drill.append("Paliwo: ")
+                    drill.append("Fuel: ")
                             .append(formatCount(sb.fuelCurrent(), true))
                             .append("/")
                             .append(formatCount(sb.fuelMax(), true));
@@ -335,13 +335,13 @@ public final class MiningHudOverlay implements HudElement {
 
             if (config.isShowSackGemstones()) {
                 if (mining.sackGemstonesRough() >= 0L) {
-                    String sackText = "Sack Gemy: " + formatCount(mining.sackGemstonesRough(), true);
+                    String sackText = "Sack Gems: " + formatCount(mining.sackGemstonesRough(), true);
                     if (mining.sessionSackGemstonesGained() > 0L) {
                         sackText += " (+" + formatCount(mining.sessionSackGemstonesGained(), true) + ")";
                     }
                     addLine(sackText, 0xFFF472B6);
                 } else if (config.isHypixelMode()) {
-                    addLine("Sack Gemy: Otwórz /sacks", 0xFF94A3B8);
+                    addLine("Sack Gems: Open /sacks", 0xFF94A3B8);
                 }
             }
 
@@ -350,7 +350,7 @@ public final class MiningHudOverlay implements HudElement {
                     || mining.sessionSackGemstonesGained() > 0L
                     || sb.sessionMiningSackCoins() > 0.0)) {
                 double estimatedCoins = SkyblockMiningStats.computeSessionCoins(mining, sb, config);
-                String line = "Zysk: " + formatCount(Math.round(estimatedCoins), true) + "c";
+                String line = "Profit: " + formatCount(Math.round(estimatedCoins), true) + "c";
                 if (mining.warmupComplete() && mining.activeMiningTimeMs() > 0L) {
                     double coinsPerHour = (estimatedCoins / (double) mining.activeMiningTimeMs()) * 3_600_000.0;
                     line += " (~" + formatCount(Math.round(coinsPerHour), true) + "/h)";
@@ -364,9 +364,9 @@ public final class MiningHudOverlay implements HudElement {
             if (config.isShowAbility()) {
                 if (!sb.abilityName().isEmpty()) {
                     String status = sb.abilityStatus().isEmpty() ? "" : " (" + sb.abilityStatus() + ")";
-                    addLine("Zdolność: " + sb.abilityName() + status, COLOR_ABILITY);
+                    addLine("Ability: " + sb.abilityName() + status, COLOR_ABILITY);
                 } else if (config.isHypixelMode()) {
-                    addLine("Zdolność: CD " + formatStat(sb.effectiveCooldownSec(), true) + "s", COLOR_ABILITY);
+                    addLine("Ability: CD " + formatStat(sb.effectiveCooldownSec(), true) + "s", COLOR_ABILITY);
                 }
             }
 
@@ -381,15 +381,15 @@ public final class MiningHudOverlay implements HudElement {
             }
 
             if (config.isShowMineshaftCounter() && sb.areaName().toLowerCase(Locale.ROOT).contains("glacite")) {
-                String msLine = "Mineshaft: " + sb.blocksSinceMineshaft() + " bloków";
+                String msLine = "Mineshaft: " + sb.blocksSinceMineshaft() + " blocks";
                 if (sb.sessionMineshaftsFound() > 0) {
-                    msLine += " (znalezione: " + sb.sessionMineshaftsFound() + ")";
+                    msLine += " (found: " + sb.sessionMineshaftsFound() + ")";
                 }
                 addLine(msLine, 0xFF7DD3FC);
             }
 
             if (config.isShowPowderChests() && config.isTrackPowderChests() && sb.sessionPowderChests() > 0L) {
-                String chestLine = "Skrzynki: " + sb.sessionPowderChests();
+                String chestLine = "Chests: " + sb.sessionPowderChests();
                 if (mining.warmupComplete() && mining.activeMiningTimeMs() > 0L) {
                     double cph = (sb.sessionPowderChests() / (double) mining.activeMiningTimeMs()) * 3_600_000.0;
                     chestLine += " (~" + Math.round(cph) + "/h)";
@@ -401,14 +401,14 @@ public final class MiningHudOverlay implements HudElement {
                 MiningRouteManager.RouteSnapshot route = MiningRouteManager.getInstance().getSnapshot();
                 if (!route.waypoints().isEmpty()) {
                     MiningRouteManager.RouteWaypoint activeWp = route.waypoints().get(route.activeIndex());
-                    addLine("Trasa: " + activeWp.name() + " (" + (route.activeIndex() + 1) + "/" + route.waypoints().size() + ")", 0xFF4ADE80);
+                    addLine("Route: " + activeWp.name() + " (" + (route.activeIndex() + 1) + "/" + route.waypoints().size() + ")", 0xFF4ADE80);
                 }
             }
 
             if (config.isShowCommissions() && !sb.activeCommissions().isEmpty()) {
                 int limit = Math.min(3, sb.activeCommissions().size());
                 for (int i = 0; i < limit; i++) {
-                    addLine("Zlec.: " + sb.activeCommissions().get(i), 0xFF93C5FD);
+                    addLine("Comm: " + sb.activeCommissions().get(i), 0xFF93C5FD);
                 }
             }
 
@@ -426,7 +426,7 @@ public final class MiningHudOverlay implements HudElement {
                     }
                     if (config.isShowColdFreezeTimer() && sb.coldFreezeSecondsRemaining() > 0L) {
                         long s = sb.coldFreezeSecondsRemaining();
-                        coldLine += String.format(Locale.ROOT, " (zamarz. ~%dm %02ds)", s / 60L, s % 60L);
+                        coldLine += String.format(Locale.ROOT, " (freeze ~%dm %02ds)", s / 60L, s % 60L);
                     }
                     addLine(coldLine, coldColor);
                 } else if (!Double.isNaN(sb.heat()) && sb.heat() > 0) {

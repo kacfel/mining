@@ -82,7 +82,7 @@ public final class MiningWaypointRenderer {
             Gizmos.cuboid(box, GizmoStyle.strokeAndFill(0xFF4ADE80, 3.0F, 0x664ADE80)).setAlwaysOnTop();
             Vec3 center = new Vec3(pPos.getX() + 0.5, pPos.getY() + 0.5, pPos.getZ() + 0.5);
             Gizmos.billboardText(
-                    "Puzzler (Rozbij)",
+                    "Puzzler (Break)",
                     center.add(0.0, 1.05, 0.0),
                     TextGizmo.Style.forColorAndCentered(0xFF4ADE80)
             ).setAlwaysOnTop();
@@ -95,7 +95,7 @@ public final class MiningWaypointRenderer {
             Vec3 center = new Vec3(exit.getX() + 0.5, exit.getY() + 0.5, exit.getZ() + 0.5);
             double dist = Math.sqrt(player.position().distanceToSqr(center));
             Gizmos.billboardText(
-                    "Wyjście Mineshaft (" + Math.round(dist) + "m)",
+                    "Mineshaft Exit (" + Math.round(dist) + "m)",
                     center.add(0.0, 1.25, 0.0),
                     TextGizmo.Style.forColorAndCentered(0xFF22D3EE)
             ).setAlwaysOnTop();

@@ -31,7 +31,7 @@ public final class BazaarPriceService {
     private final AtomicBoolean fetching = new AtomicBoolean(false);
 
     private volatile long lastUpdatedTimestampMs = 0L;
-    private volatile String statusText = "Nie pobrano";
+    private volatile String statusText = "Not fetched";
 
     private BazaarPriceService() {
         this.httpClient = HttpClient.newBuilder()
@@ -60,7 +60,7 @@ public final class BazaarPriceService {
         if (!fetching.compareAndSet(false, true)) {
             return;
         }
-        statusText = "Pobieranie...";
+        statusText = "Fetching...";
 
         HttpRequest request = HttpRequest.newBuilder(BAZAAR_URI)
                 .timeout(Duration.ofSeconds(10))
@@ -71,14 +71,14 @@ public final class BazaarPriceService {
         httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString())
                 .thenAccept(response -> {
                     if (response.statusCode() != 200) {
-                        statusText = "Błąd HTTP " + response.statusCode();
+                        statusText = "HTTP Error " + response.statusCode();
                         return;
                     }
                     parseResponse(response.body());
                 })
                 .exceptionally(ex -> {
                     LOGGER.warn("Nie udalo sie pobrac cen z Hypixel Bazaar API", ex);
-                    statusText = "Brak połączenia";
+                    statusText = "Offline";
                     return null;
                 })
                 .whenComplete((ignored, err) -> fetching.set(false));
@@ -88,7 +88,7 @@ public final class BazaarPriceService {
         try {
             JsonObject root = JsonParser.parseString(body).getAsJsonObject();
             if (!root.has("success") || !root.get("success").getAsBoolean()) {
-                statusText = "Błąd API Hypixela";
+                statusText = "Hypixel API Error";
                 return;
             }
             JsonObject products = root.getAsJsonObject("products");
@@ -112,10 +112,10 @@ public final class BazaarPriceService {
             }
 
             lastUpdatedTimestampMs = System.currentTimeMillis();
-            statusText = "Aktualne (" + prices.size() + " poz.)";
+            statusText = "Live (" + prices.size() + " items)";
         } catch (Exception e) {
             LOGGER.warn("Blad parsowania odpowiedzi Hypixel Bazaar API", e);
-            statusText = "Błąd parsowania";
+            statusText = "Parse Error";
         }
     }
 

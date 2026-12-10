@@ -136,18 +136,18 @@ public final class SkyblockMiningStats {
     );
 
     private static final Map<String, String> FETCHUR_ANSWERS = Map.ofEntries(
-            Map.entry("yellow and see through", "Żółte szkło (Yellow Stained Glass)"),
-            Map.entry("circular and sometimes moves", "Kompas (Compass)"),
+            Map.entry("yellow and see through", "Yellow Stained Glass"),
+            Map.entry("circular and sometimes moves", "Compass"),
             Map.entry("expensive minerals", "Mithril"),
-            Map.entry("useful during celebrations", "Fajerwerk (Firework Rocket)"),
-            Map.entry("hot and gives energy", "Kawa (Cheap / Decent / Black Coffee)"),
-            Map.entry("tall and can be opened", "Drzwi drewniane / żelazne (Wooden / Iron Door)"),
-            Map.entry("brown and fluffy", "Królicza łapka (Rabbit's Foot)"),
+            Map.entry("useful during celebrations", "Firework Rocket"),
+            Map.entry("hot and gives energy", "Cheap / Decent / Black Coffee"),
+            Map.entry("tall and can be opened", "Wooden / Iron Door"),
+            Map.entry("brown and fluffy", "Rabbit's Foot"),
             Map.entry("explosive but more than usual", "Superboom TNT"),
-            Map.entry("wearable and grows", "Dynia (Pumpkin)"),
-            Map.entry("shiny and makes sparks", "Krzesiwo (Flint and Steel)"),
-            Map.entry("green and some dudes trade stuff for it", "Szmaragd (Emerald)"),
-            Map.entry("red and soft", "Czerwona wełna (Red Wool)")
+            Map.entry("wearable and grows", "Pumpkin"),
+            Map.entry("shiny and makes sparks", "Flint and Steel"),
+            Map.entry("green and some dudes trade stuff for it", "Emerald"),
+            Map.entry("red and soft", "Red Wool")
     );
 
     private static final Map<String, String> MUNCHER_ANSWERS = Map.of(
@@ -383,7 +383,7 @@ public final class SkyblockMiningStats {
                 }
                 if (client.player != null) {
                     client.player.sendSystemMessage(Component.literal(
-                            "§b[MiningTracker] §aPuzzler rozwiązanie: §f" + px + ", 195, " + pz));
+                            "§b[MiningTracker] §aPuzzler solution: §f" + px + ", 195, " + pz));
                 }
             }
         }
@@ -395,7 +395,7 @@ public final class SkyblockMiningStats {
                 Minecraft client = Minecraft.getInstance();
                 if (client.player != null) {
                     client.player.sendSystemMessage(Component.literal(
-                            "§b[MiningTracker] §eFetchur potrzebuje: §a" + ans));
+                            "§b[MiningTracker] §eFetchur wants: §a" + ans));
                 }
             }
             Matcher muncher = MUNCHER_PATTERN.matcher(raw.trim());
@@ -405,7 +405,7 @@ public final class SkyblockMiningStats {
                 Minecraft client = Minecraft.getInstance();
                 if (client.player != null) {
                     client.player.sendSystemMessage(Component.literal(
-                            "§b[MiningTracker] §eFossil Muncher chce: §a" + ans));
+                            "§b[MiningTracker] §eFossil Muncher wants: §a" + ans));
                 }
             }
         }
@@ -436,7 +436,7 @@ public final class SkyblockMiningStats {
         // 5. 2x Powder / Lobby Event alerts
         if (raw.contains("2x Powder") && (raw.contains("started") || raw.contains("active"))) {
             if (!this.doublePowderActive && cfg.isEvent2xPowderAlert()) {
-                triggerAlert("2X POWDER AKTYWNE!", 1.25F);
+                triggerAlert("2X POWDER ACTIVE!", 1.25F);
             }
             this.doublePowderActive = true;
             this.lobbyEvent = "2x Powder";
@@ -482,7 +482,7 @@ public final class SkyblockMiningStats {
                     String candidate = ready.group(1).trim();
                     if (isKnownAbilityName(candidate)) {
                         this.abilityName = candidate;
-                        this.abilityStatus = "Gotowa";
+                        this.abilityStatus = "Ready";
                         this.abilityReadyTimestampMs = 0L;
                         this.abilityUsedTimestampMs = 0L;
                         if (cfg.isAbilityReadySound()) {
@@ -614,7 +614,7 @@ public final class SkyblockMiningStats {
                 if (remainingSec == 0L) {
                     this.abilityReadyTimestampMs = 0L;
                     this.abilityUsedTimestampMs = 0L;
-                    this.abilityStatus = "Gotowa";
+                    this.abilityStatus = "Ready";
                     if (MiningTrackerConfig.getInstance().isAbilityReadySound()) {
                         playUiPingSound(1.0F);
                     }
@@ -744,7 +744,7 @@ public final class SkyblockMiningStats {
         if (threshold > 0 && absCold >= threshold) {
             if (!this.coldAlarmTriggered) {
                 this.coldAlarmTriggered = true;
-                triggerAlert("UWAGA COLD: -" + Math.round(absCold) + "❄!", 0.75F);
+                triggerAlert("HIGH COLD: -" + Math.round(absCold) + "❄!", 0.75F);
             }
         } else if (absCold < Math.max(0, threshold - 10)) {
             this.coldAlarmTriggered = false;
@@ -995,7 +995,7 @@ public final class SkyblockMiningStats {
         long now = System.currentTimeMillis();
         if (trimmed.equalsIgnoreCase("Available") || trimmed.equalsIgnoreCase("Ready")) {
             if (this.abilityReadyTimestampMs == 0L || now > this.abilityReadyTimestampMs - 3_000L) {
-                this.abilityStatus = "Gotowa";
+                this.abilityStatus = "Ready";
                 this.abilityReadyTimestampMs = 0L;
                 this.abilityUsedTimestampMs = 0L;
             }
@@ -1109,7 +1109,7 @@ public final class SkyblockMiningStats {
             boolean wasDouble = this.doublePowderActive;
             this.doublePowderActive = foundEvent.equals("2x Powder");
             if (!wasDouble && this.doublePowderActive && MiningTrackerConfig.getInstance().isEvent2xPowderAlert()) {
-                triggerAlert("2X POWDER AKTYWNE!", 1.25F);
+                triggerAlert("2X POWDER ACTIVE!", 1.25F);
             }
             this.lobbyEvent = foundEvent;
         } else if (!this.doublePowderActive) {
@@ -1217,7 +1217,7 @@ public final class SkyblockMiningStats {
                     if (isKnownAbilityName(candidate)) {
                         this.abilityName = candidate;
                         if (this.abilityStatus.isEmpty()) {
-                            this.abilityStatus = "Gotowa";
+                            this.abilityStatus = "Ready";
                         }
                     }
                 }
@@ -1445,10 +1445,10 @@ public final class SkyblockMiningStats {
             if (remainingMs > 0L) {
                 resolvedAbilityStatus = String.format(Locale.ROOT, "%.1fs / %.1fs", remainingMs / 1_000.0, effectiveCdSec);
             } else {
-                resolvedAbilityStatus = "Gotowa";
+                resolvedAbilityStatus = "Ready";
             }
-        } else if (resolvedAbilityStatus.equals("Gotowa")) {
-            resolvedAbilityStatus = String.format(Locale.ROOT, "Gotowa (CD %.1fs)", effectiveCdSec);
+        } else if (resolvedAbilityStatus.equals("Ready")) {
+            resolvedAbilityStatus = String.format(Locale.ROOT, "Ready (CD %.1fs)", effectiveCdSec);
         }
 
         boolean facingWind = !windDirection.isEmpty() && isFacingDirection(lastPlayerYaw, windDirection);

@@ -62,7 +62,7 @@ public final class MiningTrackerCommand {
                             config.save();
                             MiningHudOverlay.invalidateCache();
                             context.getSource().sendFeedback(
-                                    Component.literal("[MiningTracker] HUD: " + (next ? "WŁĄCZONY" : "WYŁĄCZONY"))
+                                    Component.literal("[MiningTracker] HUD: " + (next ? "ENABLED" : "DISABLED"))
                                             .withStyle(next ? ChatFormatting.GREEN : ChatFormatting.RED)
                             );
                             return Command.SINGLE_SUCCESS;
@@ -71,7 +71,7 @@ public final class MiningTrackerCommand {
                         .executes(context -> {
                             BazaarPriceService.getInstance().refreshAsync();
                             context.getSource().sendFeedback(
-                                    Component.literal("[MiningTracker] Pobieranie aktualnych cen z Hypixel Bazaar API...")
+                                    Component.literal("[MiningTracker] Fetching live prices from Hypixel Bazaar API...")
                                             .withStyle(ChatFormatting.AQUA)
                             );
                             return Command.SINGLE_SUCCESS;
@@ -82,17 +82,17 @@ public final class MiningTrackerCommand {
                                     MiningRouteManager.getInstance().recordCompassRay(context.getSource().getPlayer());
                             if (res.status() == 1) {
                                 context.getSource().sendFeedback(
-                                        Component.literal("[MiningTracker] Zapisano 1. promień kompasu. Przejdź kilka bloków w bok i wpisz /mt compass ponownie.")
+                                        Component.literal("[MiningTracker] Saved 1st compass ray. Move sideways and run /mt compass again.")
                                                 .withStyle(ChatFormatting.YELLOW)
                                 );
                             } else if (res.status() == 2 && res.pos() != null) {
                                 context.getSource().sendFeedback(
-                                        Component.literal("[MiningTracker] Wyznaczono cel struktury: " + res.pos().getX() + ", " + res.pos().getY() + ", " + res.pos().getZ())
+                                        Component.literal("[MiningTracker] Triangulated structure: " + res.pos().getX() + ", " + res.pos().getY() + ", " + res.pos().getZ())
                                                 .withStyle(ChatFormatting.GREEN)
                                 );
                             } else {
                                 context.getSource().sendFeedback(
-                                        Component.literal("[MiningTracker] Promienie zbyt równoległe — zapisano nowy 1. promień, odejdź bardziej w bok.")
+                                        Component.literal("[MiningTracker] Rays too parallel - saved new 1st ray, step further sideways.")
                                                 .withStyle(ChatFormatting.RED)
                                 );
                             }
@@ -102,7 +102,7 @@ public final class MiningTrackerCommand {
                                 .executes(context -> {
                                     MiningRouteManager.getInstance().clearStructureMarkers();
                                     context.getSource().sendFeedback(
-                                            Component.literal("[MiningTracker] Wyczyszczono markery kompasu i struktur.")
+                                            Component.literal("[MiningTracker] Cleared compass and structure markers.")
                                                     .withStyle(ChatFormatting.GRAY)
                                     );
                                     return Command.SINGLE_SUCCESS;
@@ -114,12 +114,12 @@ public final class MiningTrackerCommand {
                                     MiningHudOverlay.invalidateCache();
                                     if (count > 0) {
                                         context.getSource().sendFeedback(
-                                                Component.literal("[MiningTracker] Zaimportowano trasę ze schowka (" + count + " pkt).")
+                                                Component.literal("[MiningTracker] Imported route from clipboard (" + count + " pts).")
                                                         .withStyle(ChatFormatting.GREEN)
                                         );
                                     } else {
                                         context.getSource().sendFeedback(
-                                                Component.literal("[MiningTracker] Schowek nie zawiera poprawnej trasy (JSON / Base64 / XYZ).")
+                                                Component.literal("[MiningTracker] Clipboard does not contain a valid route (JSON / Base64 / XYZ).")
                                                         .withStyle(ChatFormatting.RED)
                                         );
                                     }
@@ -130,7 +130,7 @@ public final class MiningTrackerCommand {
                                     MiningRouteManager.getInstance().addWaypointAtPlayer(context.getSource().getPlayer(), null);
                                     MiningHudOverlay.invalidateCache();
                                     context.getSource().sendFeedback(
-                                            Component.literal("[MiningTracker] Dodano waypoint pod stopami.")
+                                            Component.literal("[MiningTracker] Added waypoint at player position.")
                                                     .withStyle(ChatFormatting.GREEN)
                                     );
                                     return Command.SINGLE_SUCCESS;
@@ -141,7 +141,7 @@ public final class MiningTrackerCommand {
                                             MiningRouteManager.getInstance().addWaypointAtPlayer(context.getSource().getPlayer(), name);
                                             MiningHudOverlay.invalidateCache();
                                             context.getSource().sendFeedback(
-                                                    Component.literal("[MiningTracker] Dodano waypoint: " + name)
+                                                    Component.literal("[MiningTracker] Added waypoint: " + name)
                                                             .withStyle(ChatFormatting.GREEN)
                                             );
                                             return Command.SINGLE_SUCCESS;
@@ -165,7 +165,7 @@ public final class MiningTrackerCommand {
                                     config.save();
                                     MiningHudOverlay.invalidateCache();
                                     context.getSource().sendFeedback(
-                                            Component.literal("[MiningTracker] Trasa 3D: " + (next ? "WŁĄCZONA" : "WYŁĄCZONA"))
+                                            Component.literal("[MiningTracker] 3D Route: " + (next ? "ENABLED" : "DISABLED"))
                                                     .withStyle(next ? ChatFormatting.GREEN : ChatFormatting.RED)
                                     );
                                     return Command.SINGLE_SUCCESS;
@@ -175,7 +175,7 @@ public final class MiningTrackerCommand {
                                     MiningRouteManager.getInstance().clearRoute();
                                     MiningHudOverlay.invalidateCache();
                                     context.getSource().sendFeedback(
-                                            Component.literal("[MiningTracker] Wyczyszczono trasę.")
+                                            Component.literal("[MiningTracker] Cleared route.")
                                                     .withStyle(ChatFormatting.YELLOW)
                                     );
                                     return Command.SINGLE_SUCCESS;
@@ -185,8 +185,8 @@ public final class MiningTrackerCommand {
                                     MiningRouteManager routeMgr = MiningRouteManager.getInstance();
                                     routeMgr.exportToClipboard();
                                     context.getSource().sendFeedback(
-                                            Component.literal("[MiningTracker] Skopiowano trasę \"" + routeMgr.getActiveRouteName()
-                                                            + "\" (" + routeMgr.getSnapshot().waypoints().size() + " pkt) do schowka.")
+                                            Component.literal("[MiningTracker] Copied route \"" + routeMgr.getActiveRouteName()
+                                                            + "\" (" + routeMgr.getSnapshot().waypoints().size() + " pts) to clipboard.")
                                                     .withStyle(ChatFormatting.GREEN)
                                     );
                                     return Command.SINGLE_SUCCESS;
@@ -195,9 +195,9 @@ public final class MiningTrackerCommand {
                                 .executes(context -> {
                                     MiningRouteManager routeMgr = MiningRouteManager.getInstance();
                                     context.getSource().sendFeedback(
-                                            Component.literal("[MiningTracker] Profile tras: "
+                                            Component.literal("[MiningTracker] Route profiles: "
                                                             + String.join(", ", routeMgr.getRouteNames())
-                                                            + " (aktywny: " + routeMgr.getActiveRouteName() + ")")
+                                                            + " (active: " + routeMgr.getActiveRouteName() + ")")
                                                     .withStyle(ChatFormatting.AQUA)
                                     );
                                     return Command.SINGLE_SUCCESS;
@@ -209,7 +209,7 @@ public final class MiningTrackerCommand {
                                             MiningRouteManager.getInstance().saveCurrentAs(name);
                                             MiningHudOverlay.invalidateCache();
                                             context.getSource().sendFeedback(
-                                                    Component.literal("[MiningTracker] Zapisano trasę jako profil: " + name)
+                                                    Component.literal("[MiningTracker] Saved route profile: " + name)
                                                             .withStyle(ChatFormatting.GREEN)
                                             );
                                             return Command.SINGLE_SUCCESS;
@@ -222,8 +222,8 @@ public final class MiningTrackerCommand {
                                             MiningHudOverlay.invalidateCache();
                                             context.getSource().sendFeedback(
                                                     Component.literal(ok
-                                                            ? "[MiningTracker] Przełączono na profil trasy: " + name
-                                                            : "[MiningTracker] Nie znaleziono profilu trasy: " + name)
+                                                            ? "[MiningTracker] Switched to route profile: " + name
+                                                            : "[MiningTracker] Route profile not found: " + name)
                                                             .withStyle(ok ? ChatFormatting.GREEN : ChatFormatting.RED)
                                             );
                                             return Command.SINGLE_SUCCESS;
@@ -236,8 +236,8 @@ public final class MiningTrackerCommand {
                                             MiningHudOverlay.invalidateCache();
                                             context.getSource().sendFeedback(
                                                     Component.literal(ok
-                                                            ? "[MiningTracker] Usunięto profil trasy: " + name
-                                                            : "[MiningTracker] Nie można usunąć profilu (brak nazwy lub to jedyny profil).")
+                                                            ? "[MiningTracker] Deleted route profile: " + name
+                                                            : "[MiningTracker] Cannot delete profile (not found or last profile).")
                                                             .withStyle(ok ? ChatFormatting.YELLOW : ChatFormatting.RED)
                                             );
                                             return Command.SINGLE_SUCCESS;
@@ -249,7 +249,7 @@ public final class MiningTrackerCommand {
                                     SkyblockMiningStats.getInstance().resetSessionTracking();
                                     MiningHudOverlay.invalidateCache();
                                     context.getSource().sendFeedback(
-                                            Component.literal("[MiningTracker] Zresetowano statystyki bieżącej sesji (zapisano do historii).")
+                                            Component.literal("[MiningTracker] Reset current session counters (saved to history).")
                                                     .withStyle(ChatFormatting.GREEN)
                                     );
                                     return Command.SINGLE_SUCCESS;
@@ -257,7 +257,7 @@ public final class MiningTrackerCommand {
                         .then(ClientCommands.literal("total")
                                 .executes(context -> {
                                     context.getSource().sendFeedback(
-                                            Component.literal("[MiningTracker] Aby wyzerować wszystkie statystyki, wpisz: /miningtracker reset total confirm")
+                                            Component.literal("[MiningTracker] To zero all lifetime stats, run: /miningtracker reset total confirm")
                                                     .withStyle(ChatFormatting.YELLOW)
                                     );
                                     return Command.SINGLE_SUCCESS;
@@ -267,7 +267,7 @@ public final class MiningTrackerCommand {
                                             manager.resetTotalAndSave();
                                             MiningHudOverlay.invalidateCache();
                                             context.getSource().sendFeedback(
-                                                    Component.literal("[MiningTracker] Wyzerowano całkowity licznik wykopanych bloków.")
+                                                    Component.literal("[MiningTracker] Reset total blocks mined counter to 0.")
                                                             .withStyle(ChatFormatting.RED)
                                             );
                                             return Command.SINGLE_SUCCESS;

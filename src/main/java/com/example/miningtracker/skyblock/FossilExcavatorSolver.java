@@ -274,12 +274,12 @@ public final class FossilExcavatorSolver {
         graphics.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xCC11141B);
         graphics.fill(panelX, panelY, panelX + panelW, panelY + 1, 0xFF38BDF8);
         graphics.text(client.font, "Fossil Excavator Solver", panelX + 7, panelY + 6, 0xFF38BDF8, true);
-        graphics.text(client.font, "Wzory: " + valid.size(), panelX + 7, panelY + 19, 0xFFE5E7EB, true);
+        graphics.text(client.font, "Patterns: " + valid.size(), panelX + 7, panelY + 19, 0xFFE5E7EB, true);
         String minTxt = valid.isEmpty() ? "-" : String.valueOf(minLeft);
         int minColor = (chiselLeft >= 0 && !valid.isEmpty() && chiselLeft < minLeft) ? 0xFFFF5555 : 0xFF55FF55;
-        graphics.text(client.font, "Min. klików: " + minTxt + (chiselLeft >= 0 ? " (dłuto: " + chiselLeft + ")" : ""),
+        graphics.text(client.font, "Min Clicks: " + minTxt + (chiselLeft >= 0 ? " (chisels: " + chiselLeft + ")" : ""),
                 panelX + 7, panelY + 31, minColor, true);
-        String nameTxt = uniqueFossil != null ? "Skamielina: " + uniqueFossil : (detectedPct != null ? "Postęp: " + detectedPct + "%" : "Kliknij zielone pola");
+        String nameTxt = uniqueFossil != null ? "Fossil: " + uniqueFossil : (detectedPct != null ? "Progress: " + detectedPct + "%" : "Click green tiles");
         graphics.text(client.font, nameTxt, panelX + 7, panelY + 44, 0xFFFACC15, true);
     }
 
