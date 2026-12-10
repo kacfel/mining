@@ -18,7 +18,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Handles atomic JSON persistence for total mined blocks in {@code config/miningtracker/mining_stats.json}.
+ * Handles atomic JSON persistence for total mined blocks and synced sack gemstones
+ * in {@code config/miningtracker/mining_stats.json}.
  */
 public final class StatsStorage {
     private static final Logger LOGGER = LoggerFactory.getLogger("miningtracker");
@@ -43,15 +44,16 @@ public final class StatsStorage {
     }
 
     /**
-     * Loads {@code totalBlocksMined} from disk. If the file is corrupted, backs it up to {@code .bak}
-     * and resets the counter to {@code 0}.
+     * Loads persisted stats from disk. If the file is corrupted, backs it up to {@code .bak}
+     * and resets the counters.
      */
-    public long load() {
+    public StatsData load() {
         synchronized (ioLock) {
             ensureDirectoryExists();
             if (!Files.exists(statsPath)) {
-                saveSync(0L);
-                return 0L;
+                StatsData empty = new StatsData(0L, -1L);
+                saveSync(empty.totalBlocksMined, empty.sackGemstonesRough);
+                return empty;
             }
 
             try {
@@ -60,25 +62,27 @@ public final class StatsStorage {
                 if (data == null || data.totalBlocksMined < 0L) {
                     throw new JsonParseException("Invalid or negative totalBlocksMined in stats file");
                 }
-                return data.totalBlocksMined;
+                if (data.sackGemstonesRough < -1L) {
+                    data.sackGemstonesRough = -1L;
+                }
+                return data;
             } catch (IOException | JsonParseException e) {
                 LOGGER.error("Uszkodzony plik statystyk {}. Tworze kopie zapasowa i resetuje licznik.", statsPath, e);
                 backupCorruptedFile();
-                saveSync(0L);
-                return 0L;
+                StatsData empty = new StatsData(0L, -1L);
+                saveSync(empty.totalBlocksMined, empty.sackGemstonesRough);
+                return empty;
             }
         }
     }
 
     /**
-     * Atomically writes {@code totalBlocksMined} to disk on the calling thread.
-     *
-     * @return {@code true} if the write succeeded.
+     * Atomically writes {@code totalBlocksMined} and {@code sackGemstonesRough} to disk on the calling thread.
      */
-    public boolean saveSync(long totalBlocksMined) {
+    public boolean saveSync(long totalBlocksMined, long sackGemstonesRough) {
         synchronized (ioLock) {
             ensureDirectoryExists();
-            StatsData data = new StatsData(Math.max(0L, totalBlocksMined));
+            StatsData data = new StatsData(Math.max(0L, totalBlocksMined), Math.max(-1L, sackGemstonesRough));
             try {
                 Files.writeString(tempPath, GSON.toJson(data), StandardCharsets.UTF_8);
                 try {
@@ -97,24 +101,21 @@ public final class StatsStorage {
     /**
      * Schedules an atomic background write on the dedicated I/O thread.
      */
-    public void saveAsync(long totalBlocksMined, Runnable onFailure) {
+    public void saveAsync(long totalBlocksMined, long sackGemstonesRough, Runnable onFailure) {
         if (executor.isShutdown()) {
-            if (!saveSync(totalBlocksMined) && onFailure != null) {
+            if (!saveSync(totalBlocksMined, sackGemstonesRough) && onFailure != null) {
                 onFailure.run();
             }
             return;
         }
 
         executor.execute(() -> {
-            if (!saveSync(totalBlocksMined) && onFailure != null) {
+            if (!saveSync(totalBlocksMined, sackGemstonesRough) && onFailure != null) {
                 onFailure.run();
             }
         });
     }
 
-    /**
-     * Gracefully stops the background I/O executor after pending writes finish.
-     */
     public void shutdown() {
         executor.shutdown();
         try {
@@ -148,15 +149,17 @@ public final class StatsStorage {
         }
     }
 
-    private static final class StatsData {
-        long totalBlocksMined;
+    public static final class StatsData {
+        public long totalBlocksMined;
+        public long sackGemstonesRough = -1L;
 
         @SuppressWarnings("unused")
-        StatsData() {
+        public StatsData() {
         }
 
-        StatsData(long totalBlocksMined) {
+        public StatsData(long totalBlocksMined, long sackGemstonesRough) {
             this.totalBlocksMined = totalBlocksMined;
+            this.sackGemstonesRough = sackGemstonesRough;
         }
     }
 }

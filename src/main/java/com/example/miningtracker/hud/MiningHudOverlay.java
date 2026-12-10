@@ -216,9 +216,25 @@ public final class MiningHudOverlay implements HudElement {
             }
         }
 
-        if (config.isShowAbility() && !sb.abilityName().isEmpty()) {
-            String status = sb.abilityStatus().isEmpty() ? "" : " (" + sb.abilityStatus() + ")";
-            addLine("Zdolność: " + sb.abilityName() + status, COLOR_ABILITY);
+        if (config.isShowSackGemstones()) {
+            if (mining.sackGemstonesRough() >= 0L) {
+                String sackText = "Sack Gemy: " + formatCount(mining.sackGemstonesRough(), true);
+                if (mining.sessionSackGemstonesGained() > 0L) {
+                    sackText += " (+" + formatCount(mining.sessionSackGemstonesGained(), true) + ")";
+                }
+                addLine(sackText, 0xFFF472B6);
+            } else if (config.isHypixelMode()) {
+                addLine("Sack Gemy: Otwórz /sacks", 0xFF94A3B8);
+            }
+        }
+
+        if (config.isShowAbility()) {
+            if (!sb.abilityName().isEmpty()) {
+                String status = sb.abilityStatus().isEmpty() ? "" : " (" + sb.abilityStatus() + ")";
+                addLine("Zdolność: " + sb.abilityName() + status, COLOR_ABILITY);
+            } else if (config.isHypixelMode()) {
+                addLine("Zdolność: CD " + formatStat(sb.effectiveCooldownSec(), true) + "s", COLOR_ABILITY);
+            }
         }
 
         if (config.isShowPowders() && sb.hasAnyPowder()) {

@@ -162,7 +162,8 @@ public final class MiningTrackerGuiScreen extends Screen {
                 currentEntries.add(toggleHudLine("Pokaż Mining & Gemstone Spread", "Wartość Mining Spread oraz Gemstone Spread z Tab List.", config::isShowSpread, config::setShowSpread));
                 currentEntries.add(toggleHudLine("Pokaż Paliwo Drilla & BP", "Pozostałe paliwo drilla oraz Breaking Power z przedmiotu w ręce.", config::isShowDrillInfo, config::setShowDrillInfo));
                 currentEntries.add(toggleHudLine("Pokaż Powdery (+zysk sesji)", "Mithril / Gemstone / Glacite Powder oraz przyrost w sesji.", config::isShowPowders, config::setShowPowders));
-                currentEntries.add(toggleHudLine("Pokaż Pickaxe Ability", "Aktywna zdolność kilofa oraz czas odnowienia.", config::isShowAbility, config::setShowAbility));
+                currentEntries.add(toggleHudLine("Pokaż Gemy w Sackach", "Łączna ilość gemstonów w Gemstone Sack (synchronizacja po otwarciu /sacks).", config::isShowSackGemstones, config::setShowSackGemstones));
+                currentEntries.add(toggleHudLine("Pokaż Pickaxe Ability", "Aktywna zdolność kilofa oraz odliczanie cooldownu.", config::isShowAbility, config::setShowAbility));
                 currentEntries.add(toggleHudLine("Pokaż Cold / Heat", "Poziom Cold (Glacite Tunnels) lub Heat (Magma Fields).", config::isShowHeatCold, config::setShowHeatCold));
             }
             case SKYBLOCK -> {
@@ -177,6 +178,40 @@ public final class MiningTrackerGuiScreen extends Screen {
                         "Zlicza dodatkowe bloki niszczone obok celu (Mole, Mining Spread, Pickobulus).",
                         config::isCountMiningSpread,
                         config::setCountMiningSpread
+                ));
+                currentEntries.add(new IntSliderEntry(
+                        "Redukcja cooldownu z Drilla (%)",
+                        "Np. 10% z Fuel Tanka / Drill Engine (łączona ze Sky Mall).",
+                        0, 35,
+                        config::getDrillAbilityCooldownPct,
+                        config::setDrillAbilityCooldownPct,
+                        pct -> "-" + pct + "%"
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Sky Mall (-20% Ability Cooldown)",
+                        "Łączy bonus -20% ze Sky Mall z redukcją z drilla (np. 120s -> 86.4s).",
+                        config::isSkyMallCooldownEnabled,
+                        val -> {
+                            config.setSkyMallCooldownEnabled(val);
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Addytywne łączenie cooldownów",
+                        "OFF = multiplikatywne Hypixel (0.90×0.80 = -28%), ON = addytywne (-30%).",
+                        config::isAdditiveCooldownStacking,
+                        val -> {
+                            config.setAdditiveCooldownStacking(val);
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new IntSliderEntry(
+                        "Bazowy cooldown Pickobulus",
+                        "Bazowy czas odnowienia Pickobulus (40s - 60s zależnie od poziomu).",
+                        40, 60,
+                        config::getPickobulusBaseCooldownSec,
+                        config::setPickobulusBaseCooldownSec,
+                        sec -> sec + "s"
                 ));
                 currentEntries.add(new IntSliderEntry(
                         "Próg bezczynności (AFK)",
@@ -772,7 +807,7 @@ public final class MiningTrackerGuiScreen extends Screen {
 
         @Override
         public int height() {
-            return 162;
+            return 201;
         }
 
         @Override
@@ -798,23 +833,36 @@ public final class MiningTrackerGuiScreen extends Screen {
             drawStatCard(graphics, font, x + (thirdW + 6) * 2, y + 39, width - (thirdW + 6) * 2, 33, "Pristine",
                     sb.pristine() >= 0 ? "✧" + MiningHudOverlay.formatStat(sb.pristine(), true) : "—", 0xFFD946EF);
 
-            // Row 3: Active time & Fuel / Spread
+            // Row 3: Sack Gemstones & Ability Cooldown
+            String sackVal = snap.sackGemstonesRough() >= 0
+                    ? MiningHudOverlay.formatCount(snap.sackGemstonesRough(), true)
+                            + (snap.sessionSackGemstonesGained() > 0 ? " (+" + MiningHudOverlay.formatCount(snap.sessionSackGemstonesGained(), true) + ")" : "")
+                    : "Otwórz /sacks";
+            drawStatCard(graphics, font, x, y + 78, halfW, 33, "Gemy w Sackach (Rough)", sackVal, 0xFFF472B6);
+
+            String abilityVal = !sb.abilityStatus().isEmpty()
+                    ? sb.abilityStatus()
+                    : String.format(Locale.ROOT, "Efektywny CD: %.1fs", sb.effectiveCooldownSec());
+            String abilityTitle = !sb.abilityName().isEmpty() ? sb.abilityName() : "Ability Cooldown";
+            drawStatCard(graphics, font, x + halfW + 6, y + 78, width - halfW - 6, 33, abilityTitle, abilityVal, 0xFFA78BFA);
+
+            // Row 4: Active time & Fuel / Spread
             long activeSec = snap.activeMiningTimeMs() / 1_000L;
             String activeTime = String.format(Locale.ROOT, "%dm %02ds", activeSec / 60L, activeSec % 60L);
-            drawStatCard(graphics, font, x, y + 78, halfW, 33, "Aktywny czas", activeTime, ACCENT_CYAN);
+            drawStatCard(graphics, font, x, y + 117, halfW, 33, "Aktywny czas", activeTime, ACCENT_CYAN);
 
             String fuelText = sb.fuelCurrent() >= 0 && sb.fuelMax() > 0
                     ? MiningHudOverlay.formatCount(sb.fuelCurrent(), true) + " / " + MiningHudOverlay.formatCount(sb.fuelMax(), true)
                     : (sb.miningSpread() >= 0 ? "Spread ▚" + MiningHudOverlay.formatStat(sb.miningSpread(), false) : "—");
-            drawStatCard(graphics, font, x + halfW + 6, y + 78, width - halfW - 6, 33,
+            drawStatCard(graphics, font, x + halfW + 6, y + 117, width - halfW - 6, 33,
                     sb.fuelCurrent() >= 0 ? "Paliwo Drilla" : "Mining Spread", fuelText, 0xFF86EFAC);
 
-            // Row 4: Powders
-            drawStatCard(graphics, font, x, y + 117, thirdW, 33, "Mithril Powder",
+            // Row 5: Powders
+            drawStatCard(graphics, font, x, y + 156, thirdW, 33, "Mithril Powder",
                     sb.mithrilPowder() >= 0 ? MiningHudOverlay.formatCount(sb.mithrilPowder(), true) : "—", 0xFF2DD4BF);
-            drawStatCard(graphics, font, x + thirdW + 6, y + 117, thirdW, 33, "Gemstone Powder",
+            drawStatCard(graphics, font, x + thirdW + 6, y + 156, thirdW, 33, "Gemstone Powder",
                     sb.gemstonePowder() >= 0 ? MiningHudOverlay.formatCount(sb.gemstonePowder(), true) : "—", 0xFFF472B6);
-            drawStatCard(graphics, font, x + (thirdW + 6) * 2, y + 117, width - (thirdW + 6) * 2, 33, "Glacite Powder",
+            drawStatCard(graphics, font, x + (thirdW + 6) * 2, y + 156, width - (thirdW + 6) * 2, 33, "Glacite Powder",
                     sb.glacitePowder() >= 0 ? MiningHudOverlay.formatCount(sb.glacitePowder(), true) : "—", 0xFF60A5FA);
         }
 

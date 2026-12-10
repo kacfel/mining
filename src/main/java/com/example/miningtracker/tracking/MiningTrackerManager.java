@@ -16,7 +16,7 @@ import java.util.Map;
 
 /**
  * Manages mining counters, Hypixel SkyBlock custom-mining packet detection,
- * AFK-filtered active stopwatch, BPH prediction, and persistence triggers.
+ * gemstone sack total tracking, AFK-filtered active stopwatch, BPH prediction, and persistence triggers.
  */
 public final class MiningTrackerManager {
     private static final long AFK_REACTION_TIME_MS = 250L;
@@ -26,7 +26,7 @@ public final class MiningTrackerManager {
     private static final long SPREAD_ATTRIBUTION_WINDOW_MS = 1_500L;
     private static final long DEDUPLICATION_WINDOW_MS = 350L;
     private static final long WORLD_JOIN_GRACE_MS = 1_500L;
-    private static final double MAX_SPREAD_DISTANCE_SQ = 64.0; // 8 blocks radius
+    private static final double MAX_SPREAD_DISTANCE_SQ = 64.0;
 
     private static MiningTrackerManager instance;
 
@@ -38,6 +38,8 @@ public final class MiningTrackerManager {
     private long sessionBlocksMined;
     private long activeMiningTimeMs;
     private long lastBreakTimestamp;
+    private long sackGemstonesRough = -1L;
+    private long sessionSackGemstonesGained = 0L;
     private boolean dirty;
     private long lastAutoSaveTimestampMs;
     private long revision;
@@ -67,19 +69,15 @@ public final class MiningTrackerManager {
         return instance;
     }
 
-    /**
-     * Loads persistent statistics from disk when the client starts.
-     */
     public synchronized void loadFromStorage() {
-        this.totalBlocksMined = storage.load();
+        StatsStorage.StatsData data = storage.load();
+        this.totalBlocksMined = data.totalBlocksMined;
+        this.sackGemstonesRough = data.sackGemstonesRough;
         this.dirty = false;
         this.lastAutoSaveTimestampMs = System.currentTimeMillis();
         this.revision++;
     }
 
-    /**
-     * Resets transient targeting/deduplication state when joining a world or switching Hypixel lobbies.
-     */
     public synchronized void onWorldJoin() {
         this.lastTargetedMiningPos = null;
         this.lastTargetedMiningTimestampMs = 0L;
@@ -88,9 +86,6 @@ public final class MiningTrackerManager {
         this.worldJoinTimestampMs = System.currentTimeMillis();
     }
 
-    /**
-     * Records active mining input on a targeted block (or ability use when {@code pos} is {@code null}).
-     */
     public synchronized void recordMiningAttempt(BlockPos pos) {
         long now = System.currentTimeMillis();
         this.lastMiningInputTimestampMs = now;
@@ -100,9 +95,6 @@ public final class MiningTrackerManager {
         }
     }
 
-    /**
-     * Records a tool swing so fast sweeps and abilities stay within the attribution window.
-     */
     public synchronized void recordToolSwing(ItemStack mainHand) {
         if (isMiningTool(mainHand)) {
             this.lastMiningInputTimestampMs = System.currentTimeMillis();
@@ -110,8 +102,34 @@ public final class MiningTrackerManager {
     }
 
     /**
-     * Counts a block broken locally via {@code MultiPlayerGameMode#destroyBlock}.
+     * Updates the exact Gemstone Sack rough-equivalent total when the user opens the Gemstone Sack GUI.
      */
+    public synchronized void syncSackGemstones(long totalRough) {
+        long clamped = Math.max(0L, totalRough);
+        if (this.sackGemstonesRough != clamped) {
+            this.sackGemstonesRough = clamped;
+            this.dirty = true;
+            this.revision++;
+        }
+    }
+
+    /**
+     * Applies a live gemstone delta parsed from Hypixel {@code [Sacks]} chat hover tooltips.
+     */
+    public synchronized void addSackGemstonesDelta(long deltaRough) {
+        if (deltaRough == 0L) {
+            return;
+        }
+        if (deltaRough > 0L) {
+            this.sessionSackGemstonesGained += deltaRough;
+        }
+        if (this.sackGemstonesRough >= 0L) {
+            this.sackGemstonesRough = Math.max(0L, this.sackGemstonesRough + deltaRough);
+            this.dirty = true;
+        }
+        this.revision++;
+    }
+
     public synchronized void onLocalBlockBroken(LocalPlayer player, BlockPos pos, BlockState state) {
         if (player == null || pos == null || state == null) {
             return;
@@ -131,10 +149,6 @@ public final class MiningTrackerManager {
         recordBreak(now);
     }
 
-    /**
-     * Counts server-side block breaks (essential for Hypixel SkyBlock custom mining,
-     * where Mining Fatigue prevents vanilla {@code destroyBlock} from completing locally).
-     */
     public synchronized void onServerBlockUpdate(LocalPlayer player, BlockPos pos, BlockState oldState, BlockState newState) {
         if (!config.isHypixelMode() || player == null || pos == null || oldState == null || newState == null) {
             return;
@@ -146,7 +160,6 @@ public final class MiningTrackerManager {
         if (oldState.equals(newState)) {
             return;
         }
-        // Ignore regeneration / placement from air, fluids, bedrock, or barrier
         if (oldState.isAir()
                 || !oldState.getFluidState().isEmpty()
                 || oldState.is(Blocks.BEDROCK)
@@ -174,7 +187,6 @@ public final class MiningTrackerManager {
         if (newState.isAir() || newState.is(Blocks.BEDROCK)) {
             return true;
         }
-        // Some Hypixel ores (e.g. Titanium / Deep Caverns ores) temporarily convert to cobblestone/stone
         if (newState.is(Blocks.COBBLESTONE) || newState.is(Blocks.STONE)) {
             return !oldState.is(Blocks.COBBLESTONE)
                     && !oldState.is(Blocks.STONE)
@@ -267,9 +279,6 @@ public final class MiningTrackerManager {
         revision++;
     }
 
-    /**
-     * Checks whether an item is considered a mining tool using DataComponents or vanilla tool tags.
-     */
     public static boolean isMiningTool(ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
             return false;
@@ -280,32 +289,24 @@ public final class MiningTrackerManager {
                 || stack.is(ItemTags.AXES);
     }
 
-    /**
-     * Resets only the current session counter and active mining stopwatch.
-     */
     public synchronized void resetSession() {
         sessionBlocksMined = 0L;
         activeMiningTimeMs = 0L;
         lastBreakTimestamp = 0L;
+        sessionSackGemstonesGained = 0L;
         revision++;
     }
 
-    /**
-     * Resets the persistent total block counter to zero and overwrites the JSON file immediately.
-     */
     public synchronized void resetTotalAndSave() {
         totalBlocksMined = 0L;
         dirty = false;
         lastAutoSaveTimestampMs = System.currentTimeMillis();
         revision++;
-        if (!storage.saveSync(0L)) {
+        if (!storage.saveSync(0L, sackGemstonesRough)) {
             dirty = true;
         }
     }
 
-    /**
-     * Triggers an asynchronous auto-save every 5 minutes if there are unsaved changes.
-     */
     public synchronized void tickAutoSave() {
         if (!dirty) {
             return;
@@ -316,19 +317,17 @@ public final class MiningTrackerManager {
         }
 
         long snapshotTotal = totalBlocksMined;
+        long snapshotSack = sackGemstonesRough;
         dirty = false;
         lastAutoSaveTimestampMs = now;
-        storage.saveAsync(snapshotTotal, this::markDirty);
+        storage.saveAsync(snapshotTotal, snapshotSack, this::markDirty);
     }
 
-    /**
-     * Synchronously flushes any dirty stats to disk (used on disconnect and client shutdown).
-     */
     public synchronized void forceSaveSync() {
         if (!dirty) {
             return;
         }
-        if (storage.saveSync(totalBlocksMined)) {
+        if (storage.saveSync(totalBlocksMined, sackGemstonesRough)) {
             dirty = false;
             lastAutoSaveTimestampMs = System.currentTimeMillis();
         }
@@ -348,7 +347,16 @@ public final class MiningTrackerManager {
         double bph = (warmupComplete && activeMiningTimeMs > 0L)
                 ? (sessionBlocksMined / (double) activeMiningTimeMs) * 3_600_000.0
                 : 0.0;
-        return new Snapshot(sessionBlocksMined, totalBlocksMined, activeMiningTimeMs, warmupComplete, bph, revision);
+        return new Snapshot(
+                sessionBlocksMined,
+                totalBlocksMined,
+                activeMiningTimeMs,
+                warmupComplete,
+                bph,
+                sackGemstonesRough,
+                sessionSackGemstonesGained,
+                revision
+        );
     }
 
     public synchronized long getRevision() {
@@ -361,6 +369,8 @@ public final class MiningTrackerManager {
             long activeMiningTimeMs,
             boolean warmupComplete,
             double bph,
+            long sackGemstonesRough,
+            long sessionSackGemstonesGained,
             long revision
     ) {
     }

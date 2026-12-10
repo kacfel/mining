@@ -44,6 +44,12 @@ public final class MiningTrackerConfig {
     private boolean hypixelMode = true;
     private boolean countMiningSpread = true;
 
+    // Ability cooldown modifiers (Drill + Sky Mall)
+    private int drillAbilityCooldownPct = 10;
+    private boolean skyMallCooldownEnabled = true;
+    private boolean additiveCooldownStacking = false;
+    private int pickobulusBaseCooldownSec = 50;
+
     // HUD visibility toggles
     private boolean showSession = true;
     private boolean showBph = true;
@@ -55,6 +61,7 @@ public final class MiningTrackerConfig {
     private boolean showSpread = true;
     private boolean showDrillInfo = true;
     private boolean showPowders = true;
+    private boolean showSackGemstones = true;
     private boolean showAbility = true;
     private boolean showHeatCold = true;
 
@@ -115,6 +122,8 @@ public final class MiningTrackerConfig {
             hudScale = Math.max(MIN_HUD_SCALE, Math.min(MAX_HUD_SCALE, hudScale));
         }
         idleThresholdMs = Math.max(MIN_IDLE_THRESHOLD_MS, Math.min(MAX_IDLE_THRESHOLD_MS, idleThresholdMs));
+        drillAbilityCooldownPct = Math.max(0, Math.min(35, drillAbilityCooldownPct));
+        pickobulusBaseCooldownSec = Math.max(40, Math.min(60, pickobulusBaseCooldownSec));
     }
 
     public synchronized boolean isHudEnabled() { return hudEnabled; }
@@ -150,6 +159,18 @@ public final class MiningTrackerConfig {
     public synchronized boolean isCountMiningSpread() { return countMiningSpread; }
     public synchronized void setCountMiningSpread(boolean countMiningSpread) { this.countMiningSpread = countMiningSpread; }
 
+    public synchronized int getDrillAbilityCooldownPct() { return drillAbilityCooldownPct; }
+    public synchronized void setDrillAbilityCooldownPct(int pct) { this.drillAbilityCooldownPct = Math.max(0, Math.min(35, pct)); }
+
+    public synchronized boolean isSkyMallCooldownEnabled() { return skyMallCooldownEnabled; }
+    public synchronized void setSkyMallCooldownEnabled(boolean enabled) { this.skyMallCooldownEnabled = enabled; }
+
+    public synchronized boolean isAdditiveCooldownStacking() { return additiveCooldownStacking; }
+    public synchronized void setAdditiveCooldownStacking(boolean additive) { this.additiveCooldownStacking = additive; }
+
+    public synchronized int getPickobulusBaseCooldownSec() { return pickobulusBaseCooldownSec; }
+    public synchronized void setPickobulusBaseCooldownSec(int sec) { this.pickobulusBaseCooldownSec = Math.max(40, Math.min(60, sec)); }
+
     public synchronized boolean isShowSession() { return showSession; }
     public synchronized void setShowSession(boolean showSession) { this.showSession = showSession; }
 
@@ -179,6 +200,9 @@ public final class MiningTrackerConfig {
 
     public synchronized boolean isShowPowders() { return showPowders; }
     public synchronized void setShowPowders(boolean showPowders) { this.showPowders = showPowders; }
+
+    public synchronized boolean isShowSackGemstones() { return showSackGemstones; }
+    public synchronized void setShowSackGemstones(boolean showSackGemstones) { this.showSackGemstones = showSackGemstones; }
 
     public synchronized boolean isShowAbility() { return showAbility; }
     public synchronized void setShowAbility(boolean showAbility) { this.showAbility = showAbility; }
