@@ -28,8 +28,6 @@ public final class FossilExcavatorSolver {
     private static final Pattern PERCENTAGE_PATTERN = Pattern.compile("Fossil Excavation Progress:\\s*(\\d{1,2}(?:\\.\\d)?)%");
     private static final Pattern CHARGES_PATTERN = Pattern.compile("Chisel Charges Remaining:\\s*(\\d{1,2})");
 
-    private static final List<Permutation> ALL_PERMUTATIONS = buildAllPermutations();
-
     private enum TileState {
         UNKNOWN,
         EMPTY,
@@ -137,6 +135,8 @@ public final class FossilExcavatorSolver {
             }, List.of(Transform.R0, Transform.R90, Transform.R180, Transform.R270,
                     Transform.FLIP_R0, Transform.FLIP_R90, Transform.FLIP_R180, Transform.FLIP_R270))
     );
+
+    private static final List<Permutation> ALL_PERMUTATIONS = buildAllPermutations();
 
     private FossilExcavatorSolver() {
     }
