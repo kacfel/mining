@@ -12,9 +12,11 @@ import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -805,6 +807,20 @@ public final class SkyblockMiningStats {
         }
     }
 
+    private static volatile Block blockMagentaGlass;
+    private static volatile Block blockMagentaPane;
+    private static volatile Block blockPinkGlass;
+    private static volatile Block blockPinkPane;
+
+    private static void ensureGrottoBlocksResolved() {
+        if (blockMagentaGlass == null) {
+            blockMagentaGlass = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("magenta_stained_glass"));
+            blockMagentaPane = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("magenta_stained_glass_pane"));
+            blockPinkGlass = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("pink_stained_glass"));
+            blockPinkPane = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("pink_stained_glass_pane"));
+        }
+    }
+
     private static void inspectCrystalChunk(
             ClientLevel level,
             LevelChunk chunk,
@@ -812,6 +828,12 @@ public final class SkyblockMiningStats {
             int cz,
             MiningRouteManager routeMgr
     ) {
+        ensureGrottoBlocksResolved();
+        final Block mg = blockMagentaGlass;
+        final Block mgp = blockMagentaPane;
+        final Block pg = blockPinkGlass;
+        final Block pgp = blockPinkPane;
+
         int grottoGlass = 0;
         int goldBlocks = 0;
         int chiseledBricks = 0;
@@ -841,10 +863,7 @@ public final class SkyblockMiningStats {
                 for (int x = 0; x < 16; x++) {
                     for (int z = 0; z < 16; z++) {
                         Block b = section.getBlockState(x, y, z).getBlock();
-                        if (b == Blocks.MAGENTA_STAINED_GLASS
-                                || b == Blocks.MAGENTA_STAINED_GLASS_PANE
-                                || b == Blocks.PINK_STAINED_GLASS
-                                || b == Blocks.PINK_STAINED_GLASS_PANE) {
+                        if (b == mg || b == mgp || b == pg || b == pgp) {
                             grottoGlass++;
                             sumGrottoY += wy;
                         } else if (b == Blocks.GOLD_BLOCK) {

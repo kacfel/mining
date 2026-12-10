@@ -175,7 +175,7 @@ public final class MiningHudOverlay implements HudElement {
 
         // Obsidian frame + 1px borders + top cyan/violet accent
         graphics.fill(0, 0, mapSize, totalH, bgColor);
-        graphics.fill(0, 0, mapSize, 1, ACCENT_CYAN);
+        graphics.fill(0, 0, mapSize, 1, ACCENT_COLOR);
         graphics.fill(0, totalH - 1, mapSize, totalH, 0xFF1E2638);
         graphics.fill(0, 1, 1, totalH - 1, 0xFF1E2638);
         graphics.fill(mapSize - 1, 1, mapSize, totalH - 1, 0xFF1E2638);
