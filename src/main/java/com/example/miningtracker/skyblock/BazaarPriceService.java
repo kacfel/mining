@@ -206,6 +206,26 @@ public final class BazaarPriceService {
         return count > 0 ? Math.max(fallbackPrice, sum / count) : fallbackPrice;
     }
 
+    /**
+     * Returns the live Bazaar price (Instant Sell or Sell Offer depending on config)
+     * for any tracked Mining / Dwarven product ID (e.g. "MITHRIL_ORE", "ENCHANTED_UMBER").
+     */
+    public double getProductPrice(String productId, double fallback) {
+        if (productId == null || productId.isEmpty()) {
+            return fallback;
+        }
+        MiningTrackerConfig cfg = MiningTrackerConfig.getInstance();
+        if (!cfg.isUseBazaarPrices() || prices.isEmpty()) {
+            return fallback;
+        }
+        PricePair pair = prices.get(productId);
+        if (pair == null) {
+            return fallback;
+        }
+        double val = cfg.isBazaarUseSellOffer() ? pair.sellOffer() : pair.instantSell();
+        return val > 0.0 ? val : fallback;
+    }
+
     public String getStatusText() {
         return statusText;
     }
