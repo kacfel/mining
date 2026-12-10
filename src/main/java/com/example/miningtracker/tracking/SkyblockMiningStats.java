@@ -231,6 +231,7 @@ public final class SkyblockMiningStats {
     private boolean coldAlarmTriggered = false;
     private boolean sawColdInPoll = false;
     private String lastAreaName = "";
+    private String scoreboardSubArea = "";
 
     private String lobbyEvent = "";
     private boolean doublePowderActive = false;
@@ -286,6 +287,7 @@ public final class SkyblockMiningStats {
         this.doublePowderActive = false;
         this.activeCommissions.clear();
         this.lastAreaName = "";
+        this.scoreboardSubArea = "";
         this.scannedChChunks.clear();
         MiningRouteManager.getInstance().clearLobbyMarkers();
         this.revision++;
@@ -308,6 +310,14 @@ public final class SkyblockMiningStats {
         }
 
         MiningTrackerConfig cfg = MiningTrackerConfig.getInstance();
+
+        // 0. Clear lobby markers immediately on Hypixel server swap ("Sending to server ...")
+        if (raw.startsWith("Sending to server ")) {
+            this.scoreboardSubArea = "";
+            this.scannedChChunks.clear();
+            MiningRouteManager.getInstance().clearLobbyMarkers();
+            this.revision++;
+        }
 
         // 1. Live [Sacks] hover gemstone & mining sack resource deltas
         if (raw.contains("[Sacks]")) {
@@ -726,15 +736,15 @@ public final class SkyblockMiningStats {
         // Always keep Crystal Nucleus pinned on map (1 per lobby)
         routeMgr.addStructureMarker(new BlockPos(513, 106, 513), "Nucleus", 0xFFA855F7, true, true, false);
 
-        // Pin current sub-area if inside a named structure room
-        String lowerArea = this.areaName.toLowerCase(Locale.ROOT);
+        // Pin current sub-area if inside a named structure room (Tab Area OR Scoreboard ⏣ line)
+        String combinedArea = (this.areaName + " " + this.scoreboardSubArea).toLowerCase(Locale.ROOT);
         BlockPos playerPos = client.player.blockPosition();
-        if (lowerArea.contains("fairy grotto")) routeMgr.addStructureMarker(playerPos, "Fairy Grotto", 0xFFEC4899, true, false, false);
-        else if (lowerArea.contains("mines of divan")) routeMgr.addStructureMarker(playerPos, "Mines of Divan", 0xFFFACC15, true, true, false);
-        else if (lowerArea.contains("jungle temple")) routeMgr.addStructureMarker(playerPos, "Jungle Temple", 0xFF22C55E, true, true, false);
-        else if (lowerArea.contains("goblin queen")) routeMgr.addStructureMarker(playerPos, "Goblin Queen", 0xFFF97316, true, true, false);
-        else if (lowerArea.contains("precursor city")) routeMgr.addStructureMarker(playerPos, "Precursor City", 0xFF60A5FA, true, true, false);
-        else if (lowerArea.contains("khazad")) routeMgr.addStructureMarker(playerPos, "Bal", 0xFFFB7185, true, true, false);
+        if (combinedArea.contains("fairy grotto")) routeMgr.addStructureMarker(playerPos, "Fairy Grotto", 0xFFEC4899, true, false, false);
+        else if (combinedArea.contains("mines of divan")) routeMgr.addStructureMarker(playerPos, "Mines of Divan", 0xFFFACC15, true, true, true);
+        else if (combinedArea.contains("jungle temple")) routeMgr.addStructureMarker(playerPos, "Jungle Temple", 0xFF22C55E, true, true, true);
+        else if (combinedArea.contains("goblin queen")) routeMgr.addStructureMarker(playerPos, "Goblin Queen", 0xFFF97316, true, true, true);
+        else if (combinedArea.contains("precursor city")) routeMgr.addStructureMarker(playerPos, "Precursor City", 0xFF60A5FA, true, true, true);
+        else if (combinedArea.contains("khazad")) routeMgr.addStructureMarker(playerPos, "Bal", 0xFFFB7185, true, true, true);
 
         int radiusChunks = cfg.getMapScanRadiusChunks();
         double maxEntityDistSq = Math.pow(radiusChunks * 16.0 + 16.0, 2);
@@ -768,8 +778,10 @@ public final class SkyblockMiningStats {
                 routeMgr.addStructureMarker(pos, "Corleone", 0xFFEF4444, true, true, true);
             } else if (lower.contains("key guardian")) {
                 routeMgr.addStructureMarker(pos, "Key Guardian", 0xFFF59E0B, true, false, false);
+            } else if (lower.contains("kalhuiki")) {
+                routeMgr.addStructureMarker(pos, "Jungle Temple", 0xFF22C55E, true, true, true);
             } else if (lower.contains("odawa")) {
-                routeMgr.addStructureMarker(pos, "Odawa", 0xFF4ADE80, true, true, true);
+                routeMgr.addStructureMarker(pos, "Jungle Temple", 0xFF22C55E, true, true, true);
             } else if ((lower.equals("bal") || lower.contains("] bal") || lower.contains("khazad")) && pos.getY() < 72) {
                 routeMgr.addStructureMarker(pos, "Bal", 0xFFFB7185, true, true, true);
             } else if (lower.contains("xalx")) {
@@ -839,8 +851,9 @@ public final class SkyblockMiningStats {
 
         int grottoGlass = 0;
         int goldBlocks = 0;
+        int stickyPistons = 0;
+        int dispensers = 0;
         int chiseledBricks = 0;
-        int mossyCobble = 0;
         int polishedAndesite = 0;
         int seaLanterns = 0;
         int darkOakPlanks = 0;
@@ -872,11 +885,14 @@ public final class SkyblockMiningStats {
                         } else if (b == Blocks.GOLD_BLOCK) {
                             goldBlocks++;
                             sumGoldY += wy;
+                        } else if (b == Blocks.STICKY_PISTON) {
+                            stickyPistons++;
+                            sumTempleY += wy;
+                        } else if (b == Blocks.DISPENSER) {
+                            dispensers++;
+                            sumTempleY += wy;
                         } else if (b == Blocks.CHISELED_STONE_BRICKS) {
                             chiseledBricks++;
-                            sumTempleY += wy;
-                        } else if (b == Blocks.MOSSY_COBBLESTONE) {
-                            mossyCobble++;
                         } else if (b == Blocks.POLISHED_ANDESITE) {
                             polishedAndesite++;
                             sumCityY += wy;
@@ -902,9 +918,10 @@ public final class SkyblockMiningStats {
         if (wx >= 513 && wz < 513 && goldBlocks >= 40 && outsideNucleus) {
             routeMgr.addStructureMarker(new BlockPos(wx, sumGoldY / goldBlocks, wz), "Mines of Divan", 0xFFFACC15, true, true, false);
         }
-        // Jungle Temple: ONLY spawns in Jungle (NW quadrant: x < 513, z < 513), max 1 per lobby
-        if (wx < 513 && wz < 513 && chiseledBricks >= 20 && mossyCobble >= 20 && outsideNucleus) {
-            routeMgr.addStructureMarker(new BlockPos(wx, sumTempleY / chiseledBricks, wz), "Jungle Temple", 0xFF22C55E, true, true, false);
+        // Jungle Temple: ONLY spawns in Jungle (NW quadrant: x < 513, z < 513) and contains Sticky Piston / Dispenser traps (excludes Wishing Well)
+        if (wx < 513 && wz < 513 && (stickyPistons >= 2 || (dispensers >= 2 && chiseledBricks >= 6)) && outsideNucleus) {
+            int templeDenom = Math.max(1, stickyPistons + dispensers);
+            routeMgr.addStructureMarker(new BlockPos(wx, sumTempleY / templeDenom, wz), "Jungle Temple", 0xFF22C55E, true, true, false);
         }
         // Precursor City: ONLY spawns in Precursor Remnants (SE quadrant: x >= 513, z >= 513), max 1 per lobby
         if (wx >= 513 && wz >= 513 && polishedAndesite >= 80 && seaLanterns >= 8 && outsideNucleus) {
@@ -1333,8 +1350,16 @@ public final class SkyblockMiningStats {
         boolean foundHeat = false;
         String foundEvent = "";
         String foundWind = "";
+        String foundSubArea = "";
 
         for (String line : lines) {
+            if (line.contains("⏣")) {
+                int idx = line.indexOf('⏣');
+                String loc = line.substring(idx + 1).trim();
+                if (!loc.isEmpty()) {
+                    foundSubArea = loc;
+                }
+            }
             Matcher heatMatcher = HEAT_PATTERN.matcher(line);
             if (heatMatcher.find()) {
                 double parsedHeat = parseDoubleSafe(heatMatcher.group(1), Double.NaN);
@@ -1371,6 +1396,9 @@ public final class SkyblockMiningStats {
             }
         }
 
+        if (!foundSubArea.isEmpty()) {
+            this.scoreboardSubArea = foundSubArea;
+        }
         if (!foundHeat) {
             this.heat = Double.NaN;
         }
