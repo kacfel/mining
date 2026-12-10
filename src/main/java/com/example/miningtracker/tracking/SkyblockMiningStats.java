@@ -473,7 +473,8 @@ public final class SkyblockMiningStats {
                         else if (lower.contains("precursor") || lower.contains("city") || lower.contains("robot")) { label = "Precursor City"; color = 0xFF60A5FA; }
                         else if (lower.contains("bal") || lower.contains("khazad")) { label = "Bal"; color = 0xFFFB7185; }
                         else if (lower.contains("odawa")) { label = "Odawa"; color = 0xFF4ADE80; }
-                        MiningRouteManager.getInstance().addStructureMarker(new BlockPos(cx, cy, cz), label, color, true);
+                        boolean unique = !label.equals("Fairy Grotto") && !label.equals("Key Guardian") && !label.equals("Structure");
+                        MiningRouteManager.getInstance().addStructureMarker(new BlockPos(cx, cy, cz), label, color, true, unique, unique);
                     }
                 } catch (NumberFormatException ignored) {
                 }
@@ -722,23 +723,23 @@ public final class SkyblockMiningStats {
 
         MiningRouteManager routeMgr = MiningRouteManager.getInstance();
 
-        // Always keep Crystal Nucleus pinned on map
-        routeMgr.addStructureMarker(new BlockPos(513, 106, 513), "Nucleus", 0xFFA855F7, true);
+        // Always keep Crystal Nucleus pinned on map (1 per lobby)
+        routeMgr.addStructureMarker(new BlockPos(513, 106, 513), "Nucleus", 0xFFA855F7, true, true, false);
 
         // Pin current sub-area if inside a named structure room
         String lowerArea = this.areaName.toLowerCase(Locale.ROOT);
         BlockPos playerPos = client.player.blockPosition();
-        if (lowerArea.contains("fairy grotto")) routeMgr.addStructureMarker(playerPos, "Fairy Grotto", 0xFFEC4899, true);
-        else if (lowerArea.contains("mines of divan")) routeMgr.addStructureMarker(playerPos, "Mines of Divan", 0xFFFACC15, true);
-        else if (lowerArea.contains("jungle temple")) routeMgr.addStructureMarker(playerPos, "Jungle Temple", 0xFF22C55E, true);
-        else if (lowerArea.contains("goblin queen")) routeMgr.addStructureMarker(playerPos, "Goblin Queen", 0xFFF97316, true);
-        else if (lowerArea.contains("precursor city")) routeMgr.addStructureMarker(playerPos, "Precursor City", 0xFF60A5FA, true);
-        else if (lowerArea.contains("khazad")) routeMgr.addStructureMarker(playerPos, "Bal", 0xFFFB7185, true);
+        if (lowerArea.contains("fairy grotto")) routeMgr.addStructureMarker(playerPos, "Fairy Grotto", 0xFFEC4899, true, false, false);
+        else if (lowerArea.contains("mines of divan")) routeMgr.addStructureMarker(playerPos, "Mines of Divan", 0xFFFACC15, true, true, false);
+        else if (lowerArea.contains("jungle temple")) routeMgr.addStructureMarker(playerPos, "Jungle Temple", 0xFF22C55E, true, true, false);
+        else if (lowerArea.contains("goblin queen")) routeMgr.addStructureMarker(playerPos, "Goblin Queen", 0xFFF97316, true, true, false);
+        else if (lowerArea.contains("precursor city")) routeMgr.addStructureMarker(playerPos, "Precursor City", 0xFF60A5FA, true, true, false);
+        else if (lowerArea.contains("khazad")) routeMgr.addStructureMarker(playerPos, "Bal", 0xFFFB7185, true, true, false);
 
         int radiusChunks = cfg.getMapScanRadiusChunks();
         double maxEntityDistSq = Math.pow(radiusChunks * 16.0 + 16.0, 2);
 
-        // 1. Fast entity scan (Bosses, NPCs & Guardians within chunk radius)
+        // 1. Fast entity scan (exact Boss / NPC positions within chunk radius)
         for (Entity entity : client.level.entitiesForRendering()) {
             if (entity.distanceToSqr(client.player) > maxEntityDistSq) {
                 continue;
@@ -750,27 +751,29 @@ public final class SkyblockMiningStats {
             if (name == null || name.isBlank()) {
                 continue;
             }
-            String lower = name.toLowerCase(Locale.ROOT);
+            String lower = name.toLowerCase(Locale.ROOT).trim();
             BlockPos pos = entity.blockPosition();
             if (pos.getX() < 202 || pos.getX() > 823 || pos.getZ() < 202 || pos.getZ() > 823) {
                 continue;
             }
             if (lower.contains("king yolkar")) {
-                routeMgr.addStructureMarker(pos, "King Yolkar", 0xFFFBBF24, true);
+                routeMgr.addStructureMarker(pos, "King Yolkar", 0xFFFBBF24, true, true, true);
             } else if (lower.contains("goblin queen")) {
-                routeMgr.addStructureMarker(pos, "Goblin Queen", 0xFFF97316, true);
+                routeMgr.addStructureMarker(pos, "Goblin Queen", 0xFFF97316, true, true, true);
             } else if (lower.contains("professor robot")) {
-                routeMgr.addStructureMarker(pos, "Precursor City", 0xFF60A5FA, true);
+                routeMgr.addStructureMarker(pos, "Precursor City", 0xFF60A5FA, true, true, true);
+            } else if (lower.contains("keeper of")) {
+                routeMgr.addStructureMarker(pos, "Mines of Divan", 0xFFFACC15, true, true, true);
             } else if (lower.contains("corleone")) {
-                routeMgr.addStructureMarker(pos, "Corleone", 0xFFEF4444, true);
+                routeMgr.addStructureMarker(pos, "Corleone", 0xFFEF4444, true, true, true);
             } else if (lower.contains("key guardian")) {
-                routeMgr.addStructureMarker(pos, "Key Guardian", 0xFFF59E0B, true);
+                routeMgr.addStructureMarker(pos, "Key Guardian", 0xFFF59E0B, true, false, false);
             } else if (lower.contains("odawa")) {
-                routeMgr.addStructureMarker(pos, "Odawa", 0xFF4ADE80, true);
-            } else if (lower.contains("bal ") || lower.equals("bal") || (lower.contains("bal") && pos.getY() < 75)) {
-                routeMgr.addStructureMarker(pos, "Bal", 0xFFFB7185, true);
+                routeMgr.addStructureMarker(pos, "Odawa", 0xFF4ADE80, true, true, true);
+            } else if ((lower.equals("bal") || lower.contains("] bal") || lower.contains("khazad")) && pos.getY() < 72) {
+                routeMgr.addStructureMarker(pos, "Bal", 0xFFFB7185, true, true, true);
             } else if (lower.contains("xalx")) {
-                routeMgr.addStructureMarker(pos, "Xalx", 0xFFA78BFA, true);
+                routeMgr.addStructureMarker(pos, "Xalx", 0xFFA78BFA, true, true, true);
             }
         }
 
@@ -889,22 +892,27 @@ public final class SkyblockMiningStats {
 
         int wx = cx * 16 + 8;
         int wz = cz * 16 + 8;
-        boolean outsideNucleus = Math.abs(wx - 513) > 55 || Math.abs(wz - 513) > 55;
+        boolean outsideNucleus = Math.abs(wx - 513) > 70 || Math.abs(wz - 513) > 70;
 
-        if (grottoGlass >= 4) {
-            routeMgr.addStructureMarker(new BlockPos(wx, sumGrottoY / grottoGlass, wz), "Fairy Grotto", 0xFFEC4899, true);
+        // Fairy Grotto: dense magenta/pink stained glass cluster outside Crystal Nucleus (deduped by 80 blocks)
+        if (grottoGlass >= 16 && outsideNucleus) {
+            routeMgr.addStructureMarker(new BlockPos(wx, sumGrottoY / grottoGlass, wz), "Fairy Grotto", 0xFFEC4899, true, false, false);
         }
-        if (goldBlocks >= 12 && outsideNucleus) {
-            routeMgr.addStructureMarker(new BlockPos(wx, sumGoldY / goldBlocks, wz), "Mines of Divan", 0xFFFACC15, true);
+        // Mines of Divan: ONLY spawns in Mithril Deposits (NE quadrant: x >= 513, z < 513), max 1 per lobby
+        if (wx >= 513 && wz < 513 && goldBlocks >= 40 && outsideNucleus) {
+            routeMgr.addStructureMarker(new BlockPos(wx, sumGoldY / goldBlocks, wz), "Mines of Divan", 0xFFFACC15, true, true, false);
         }
-        if (wx < 513 && wz < 513 && chiseledBricks >= 6 && mossyCobble >= 6) {
-            routeMgr.addStructureMarker(new BlockPos(wx, sumTempleY / chiseledBricks, wz), "Jungle Temple", 0xFF22C55E, true);
+        // Jungle Temple: ONLY spawns in Jungle (NW quadrant: x < 513, z < 513), max 1 per lobby
+        if (wx < 513 && wz < 513 && chiseledBricks >= 20 && mossyCobble >= 20 && outsideNucleus) {
+            routeMgr.addStructureMarker(new BlockPos(wx, sumTempleY / chiseledBricks, wz), "Jungle Temple", 0xFF22C55E, true, true, false);
         }
-        if (wx >= 513 && wz >= 513 && polishedAndesite >= 24 && seaLanterns >= 2) {
-            routeMgr.addStructureMarker(new BlockPos(wx, sumCityY / polishedAndesite, wz), "Precursor City", 0xFF60A5FA, true);
+        // Precursor City: ONLY spawns in Precursor Remnants (SE quadrant: x >= 513, z >= 513), max 1 per lobby
+        if (wx >= 513 && wz >= 513 && polishedAndesite >= 80 && seaLanterns >= 8 && outsideNucleus) {
+            routeMgr.addStructureMarker(new BlockPos(wx, sumCityY / polishedAndesite, wz), "Precursor City", 0xFF60A5FA, true, true, false);
         }
-        if (wx < 513 && wz >= 513 && goldBlocks >= 4 && darkOakPlanks >= 6 && outsideNucleus) {
-            routeMgr.addStructureMarker(new BlockPos(wx, sumGoldY / goldBlocks, wz), "Goblin Queen", 0xFFF97316, true);
+        // Goblin Queen's Den: ONLY spawns in Goblin Holdout (SW quadrant: x < 513, z >= 513), max 1 per lobby
+        if (wx < 513 && wz >= 513 && goldBlocks >= 16 && darkOakPlanks >= 16 && outsideNucleus) {
+            routeMgr.addStructureMarker(new BlockPos(wx, sumGoldY / goldBlocks, wz), "Goblin Queen", 0xFFF97316, true, true, false);
         }
     }
 

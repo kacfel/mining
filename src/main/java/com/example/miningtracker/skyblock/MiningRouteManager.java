@@ -382,12 +382,49 @@ public final class MiningRouteManager {
     }
 
     public synchronized void addStructureMarker(BlockPos pos, String label, int color) {
-        addStructureMarker(pos, label, color, false);
+        addStructureMarker(pos, label, color, false, false, false);
     }
 
     public synchronized void addStructureMarker(BlockPos pos, String label, int color, boolean autoScanned) {
+        addStructureMarker(pos, label, color, autoScanned, false, false);
+    }
+
+    public synchronized void addStructureMarker(
+            BlockPos pos,
+            String label,
+            int color,
+            boolean autoScanned,
+            boolean uniqueInLobby
+    ) {
+        addStructureMarker(pos, label, color, autoScanned, uniqueInLobby, false);
+    }
+
+    /**
+     * Adds or updates a Crystal Hollows / lobby structure marker.
+     */
+    public synchronized void addStructureMarker(
+            BlockPos pos,
+            String label,
+            int color,
+            boolean autoScanned,
+            boolean uniqueInLobby,
+            boolean replaceExisting
+    ) {
         if (pos == null) return;
-        double mergeRadiusSq = autoScanned ? 2304.0 : 9.0; // 48 blocks dedup for multi-chunk CH structures
+        if (uniqueInLobby) {
+            for (int i = 0; i < structureMarkers.size(); i++) {
+                if (structureMarkers.get(i).label.equals(label)) {
+                    if (replaceExisting) {
+                        structureMarkers.set(i, new StructureMarker(pos.getX(), pos.getY(), pos.getZ(), label, color, autoScanned));
+                    }
+                    return;
+                }
+            }
+            structureMarkers.add(new StructureMarker(pos.getX(), pos.getY(), pos.getZ(), label, color, autoScanned));
+            return;
+        }
+
+        double mergeRadiusSq = autoScanned ? 6400.0 : 9.0; // 80-block dedup for multi-chunk Grottos / Compass
         for (StructureMarker existing : structureMarkers) {
             if (existing.label.equals(label) && existing.pos().distSqr(pos) < mergeRadiusSq) {
                 return;
