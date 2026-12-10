@@ -200,7 +200,7 @@ public final class MiningTrackerGuiScreen extends Screen {
                 ));
                 out.add(new FloatSliderEntry(
                         "HUD Scale",
-                        "Scale of HUD text and Crystal Hollows mini-map.",
+                        "Scale of Stats HUD panel and text.",
                         MiningTrackerConfig.MIN_HUD_SCALE, MiningTrackerConfig.MAX_HUD_SCALE, 0.05f,
                         config::getHudScale,
                         config::setHudScale,
@@ -230,7 +230,120 @@ public final class MiningTrackerGuiScreen extends Screen {
                 out.add(toggleHudLine("Wind Compass (GWTW)", "Shows if facing Gone with the Wind (+600 Speed).", config::isShowWindDirection, config::setShowWindDirection));
                 out.add(toggleHudLine("Cold / Heat", "Glacite Cold level or Magma Fields Heat.", config::isShowHeatCold, config::setShowHeatCold));
                 out.add(toggleHudLine("Cold Freeze Timer", "Estimated countdown to -100 Cold.", config::isShowColdFreezeTimer, config::setShowColdFreezeTimer));
-                out.add(toggleHudLine("2D Crystal Hollows Map", "Mini-map with quadrants, routes and markers.", config::isShowCrystalHollowsMap, config::setShowCrystalHollowsMap));
+            }
+            case CH_MAP -> {
+                MiningRouteManager routeMgr = MiningRouteManager.getInstance();
+                out.add(new DynamicInfoBannerEntry(() -> {
+                    int found = routeMgr.getSnapshot().structureMarkers().size();
+                    return "CH Radar Map | Discovered Structures: " + found + " | Drag independently in HUD Editor";
+                }));
+                out.add(new ToggleEntry(
+                        "Enable CH Radar Map",
+                        "Show the independent Crystal Hollows radar mini-map.",
+                        config::isShowCrystalHollowsMap,
+                        config::setShowCrystalHollowsMap
+                ));
+                out.add(new ToggleEntry(
+                        "Structure Finder (8 Chunks)",
+                        "Auto-detect Grotto, Divan, Temple, Queen, Corleone & Bal.",
+                        config::isMapShowStructureFinder,
+                        config::setMapShowStructureFinder
+                ));
+                out.add(new ToggleEntry(
+                        "Show Biome Quadrants",
+                        "Draw Jungle, Mithril, Goblin, Precursor & Nucleus zones.",
+                        config::isMapShowQuadrants,
+                        config::setMapShowQuadrants
+                ));
+                out.add(new ToggleEntry(
+                        "Show Structure Names",
+                        "Display compact structure labels directly on the map.",
+                        config::isMapShowStructureNames,
+                        config::setMapShowStructureNames
+                ));
+                out.add(new ToggleEntry(
+                        "Show Route Waypoints",
+                        "Plot loaded mining route waypoints onto the CH radar.",
+                        config::isMapShowRouteWaypoints,
+                        config::setMapShowRouteWaypoints
+                ));
+                out.add(new ToggleEntry(
+                        "Show Coords & Magma Tag",
+                        "Show X Y Z footer bar and Magma warning below map.",
+                        config::isMapShowCoords,
+                        config::setMapShowCoords
+                ));
+                out.add(new ToggleEntry(
+                        "Render Structures in 3D",
+                        "Draw 3D world boxes for auto-scanned CH structures.",
+                        config::isMapRenderStructures3d,
+                        config::setMapRenderStructures3d
+                ));
+                out.add(new ButtonEntry(
+                        "Rescan Loaded Chunks",
+                        "Re-scan chunks within radius for Crystal Hollows structures.",
+                        () -> "Rescan",
+                        () -> false,
+                        skyblockStats::rescanCrystalHollowsChunks
+                ));
+                out.add(new ButtonEntry(
+                        "Clear Map Structures",
+                        "Clear discovered structure pins on map and rescan.",
+                        () -> "Clear Pins",
+                        () -> false,
+                        () -> {
+                            routeMgr.clearStructureMarkers();
+                            skyblockStats.rescanCrystalHollowsChunks();
+                        }
+                ));
+                out.add(new IntSliderEntry(
+                        "Structure Scan Radius",
+                        "Loaded chunk scan radius around player (up to 8 chunks).",
+                        2, 8,
+                        config::getMapScanRadiusChunks,
+                        config::setMapScanRadiusChunks,
+                        c -> c + " chunks (" + (c * 16) + "b)"
+                ));
+                out.add(new IntSliderEntry(
+                        "Map Size (px)",
+                        "Base square size of the CH radar before scaling.",
+                        64, 180,
+                        config::getMapSizePx,
+                        config::setMapSizePx,
+                        px -> px + " px"
+                ));
+                out.add(new FloatSliderEntry(
+                        "Map Scale",
+                        "Independent scale multiplier of the CH radar map.",
+                        MiningTrackerConfig.MIN_HUD_SCALE, MiningTrackerConfig.MAX_HUD_SCALE, 0.05f,
+                        config::getMapScale,
+                        config::setMapScale,
+                        v -> String.format(Locale.ROOT, "%.2fx", v)
+                ));
+                out.add(new IntSliderEntry(
+                        "Map Background Opacity",
+                        "Transparency of the CH radar backdrop.",
+                        0, 100,
+                        config::getMapBgOpacityPct,
+                        config::setMapBgOpacityPct,
+                        pct -> pct + "%"
+                ));
+                out.add(new IntSliderEntry(
+                        "Map Position X",
+                        "Horizontal screen position (or drag in Edit HUD Pos).",
+                        0, 1920,
+                        config::getMapX,
+                        config::setMapX,
+                        v -> v + " px"
+                ));
+                out.add(new IntSliderEntry(
+                        "Map Position Y",
+                        "Vertical screen position (or drag in Edit HUD Pos).",
+                        0, 1080,
+                        config::getMapY,
+                        config::setMapY,
+                        v -> v + " px"
+                ));
             }
             case ABILITY_ALERTS -> {
                 out.add(new DynamicInfoBannerEntry(() -> String.format(
@@ -961,6 +1074,7 @@ public final class MiningTrackerGuiScreen extends Screen {
     private enum Tab {
         GENERAL("General", "HUD appearance, scale & screen placement"),
         HUD_LINES("HUD Lines", "Toggle individual metrics displayed on HUD"),
+        CH_MAP("CH Map", "Crystal Hollows radar customization & 8-chunk structure finder"),
         ABILITY_ALERTS("Ability & Alerts", "Cooldown stacking (Drill + Sky Mall + Bal) & alerts"),
         SKYBLOCK_PROFITS("SkyBlock & Profit", "Bazaar API, Custom Mining, Chests & AFK filter"),
         ROUTES("Routes & Solvers", "3D routes, Mineshaft Corpses, Puzzler & Excavator"),

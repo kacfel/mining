@@ -81,10 +81,27 @@ public final class MiningHudOverlay implements HudElement {
 
         boolean holdingTool = MiningTrackerManager.isMiningTool(client.player.getMainHandItem());
         renderAt(graphics, client.font, config.getHudX(), config.getHudY(), config.getHudScale(), holdingTool);
+
+        if (config.isShowCrystalHollowsMap()
+                && SkyblockMiningStats.isInCrystalHollowsArea(skyblockStats.getSnapshot().areaName())) {
+            renderCrystalHollowsMap(graphics, client.font, config.getMapX(), config.getMapY(), config.getMapScale(), false);
+        }
     }
 
     public void renderEditorPreview(GuiGraphicsExtractor graphics, Font font, int x, int y, float scale) {
         renderAt(graphics, font, x, y, scale, true);
+    }
+
+    public void renderMapEditorPreview(GuiGraphicsExtractor graphics, Font font, int x, int y, float scale) {
+        renderCrystalHollowsMap(graphics, font, x, y, scale, true);
+    }
+
+    public int getUnscaledMapWidth() {
+        return config.getMapSizePx();
+    }
+
+    public int getUnscaledMapHeight() {
+        return config.getMapSizePx() + (config.isMapShowCoords() ? 13 : 0);
     }
 
     public int getUnscaledBoxWidth(Font font) {
@@ -128,84 +145,188 @@ public final class MiningHudOverlay implements HudElement {
             textY += lineHeight + LINE_SPACING;
         }
 
-        if (config.isShowCrystalHollowsMap()) {
-            renderCrystalHollowsMiniMap(graphics, font, boxWidth);
+        pose.popMatrix();
+    }
+
+    private void renderCrystalHollowsMap(
+            GuiGraphicsExtractor graphics,
+            Font font,
+            int x,
+            int y,
+            float scale,
+            boolean editorPreview
+    ) {
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
+        if (player == null && !editorPreview) {
+            return;
+        }
+
+        int mapSize = config.getMapSizePx();
+        int footerH = config.isMapShowCoords() ? 13 : 0;
+        int totalH = mapSize + footerH;
+        int bgAlpha = Math.round((config.getMapBgOpacityPct() / 100.0f) * 235.0f);
+        int bgColor = (bgAlpha << 24) | 0x0A0C12;
+
+        Matrix3x2fStack pose = graphics.pose();
+        pose.pushMatrix();
+        pose.translate((float) x, (float) y);
+        pose.scale(scale, scale);
+
+        // Obsidian frame + 1px borders + top cyan/violet accent
+        graphics.fill(0, 0, mapSize, totalH, bgColor);
+        graphics.fill(0, 0, mapSize, 1, ACCENT_CYAN);
+        graphics.fill(0, totalH - 1, mapSize, totalH, 0xFF1E2638);
+        graphics.fill(0, 1, 1, totalH - 1, 0xFF1E2638);
+        graphics.fill(mapSize - 1, 1, mapSize, totalH - 1, 0xFF1E2638);
+
+        // Quadrants + Center Crosshairs + Nucleus
+        int half = mapSize / 2;
+        if (config.isMapShowQuadrants()) {
+            graphics.fill(1, 1, half, half, 0x2622C55E);               // Jungle (NW)
+            graphics.fill(half, 1, mapSize - 1, half, 0x262DD4BF);     // Mithril (NE)
+            graphics.fill(1, half, half, mapSize - 1, 0x26F97316);     // Goblin (SW)
+            graphics.fill(half, half, mapSize - 1, mapSize - 1, 0x2660A5FA); // Precursor (SE)
+
+            // Crisp 1px quadrant crosshairs
+            graphics.fill(half, 1, half + 1, mapSize - 1, 0x33FFFFFF);
+            graphics.fill(1, half, mapSize - 1, half + 1, 0x33FFFFFF);
+
+            // Subtle biome corner tags (scaled down crisp)
+            pose.pushMatrix();
+            pose.scale(0.65f, 0.65f);
+            int rightTagX = Math.round((mapSize - 8) / 0.65f);
+            int botTagY = Math.round((mapSize - 8) / 0.65f);
+            graphics.text(font, "J", 5, 5, 0x884ADE80, false);
+            graphics.text(font, "M", rightTagX, 5, 0x882DD4BF, false);
+            graphics.text(font, "G", 5, botTagY, 0x88FB923C, false);
+            graphics.text(font, "P", rightTagX, botTagY, 0x8893C5FD, false);
+            pose.popMatrix();
+        }
+
+        // Crystal Nucleus zone (X/Z ~463..563)
+        int nucMin = toMapCoord(463.0, mapSize);
+        int nucMax = toMapCoord(563.0, mapSize);
+        graphics.fill(nucMin, nucMin, nucMax, nucMax, 0x3AA855F7);
+        graphics.fill(nucMin, nucMin, nucMax, nucMin + 1, 0x99A855F7);
+        graphics.fill(nucMin, nucMax - 1, nucMax, nucMax, 0x99A855F7);
+        graphics.fill(nucMin, nucMin, nucMin + 1, nucMax, 0x99A855F7);
+        graphics.fill(nucMax - 1, nucMin, nucMax, nucMax, 0x99A855F7);
+
+        // Active Route Waypoints
+        MiningRouteManager.RouteSnapshot route = MiningRouteManager.getInstance().getSnapshot();
+        if (config.isMapShowRouteWaypoints() && !route.waypoints().isEmpty()) {
+            List<MiningRouteManager.RouteWaypoint> wps = route.waypoints();
+            for (int i = 0; i < wps.size(); i++) {
+                MiningRouteManager.RouteWaypoint wp = wps.get(i);
+                int wx = toMapCoord(wp.x(), mapSize);
+                int wy = toMapCoord(wp.z(), mapSize);
+                boolean isActive = (i == route.activeIndex());
+                boolean isNext = (wps.size() > 1 && i == (route.activeIndex() + 1) % wps.size());
+                int wpColor = isActive ? 0xFF4ADE80 : (isNext ? 0xFFA855F7 : 0xCC38BDF8);
+                int rad = isActive ? 2 : 1;
+                graphics.fill(wx - rad, wy - rad, wx + rad + 1, wy + rad + 1, wpColor);
+            }
+        }
+
+        // Discovered Structures (8-chunk scanner + chat + compass + preview fallback)
+        List<MiningRouteManager.StructureMarker> markers = route.structureMarkers();
+        if (editorPreview && markers.isEmpty()) {
+            drawStructurePin(graphics, font, pose, mapSize, 513, 513, "Nucleus", 0xFFA855F7);
+            drawStructurePin(graphics, font, pose, mapSize, 320, 340, "Temple", 0xFF22C55E);
+            drawStructurePin(graphics, font, pose, mapSize, 690, 660, "Divan", 0xFFFACC15);
+            drawStructurePin(graphics, font, pose, mapSize, 680, 330, "Grotto", 0xFFEC4899);
+        } else {
+            for (MiningRouteManager.StructureMarker marker : markers) {
+                drawStructurePin(graphics, font, pose, mapSize, marker.x(), marker.z(), marker.label(), marker.color());
+            }
+        }
+
+        // Player dot + look direction pointer
+        double pxWorld = player != null ? player.getX() : 513.0;
+        double pyWorld = player != null ? player.getY() : 62.0;
+        double pzWorld = player != null ? player.getZ() : 513.0;
+        float yaw = player != null ? player.getYRot() : 180.0f;
+
+        int px = toMapCoord(pxWorld, mapSize);
+        int py = toMapCoord(pzWorld, mapSize);
+        double rad = Math.toRadians(yaw);
+        double dx = -Math.sin(rad);
+        double dz = Math.cos(rad);
+        for (int step = 2; step <= 6; step++) {
+            int tx = (int) Math.round(px + dx * step);
+            int ty = (int) Math.round(py + dz * step);
+            graphics.fill(tx, ty, tx + 1, ty + 1, step >= 5 ? 0xFFFACC15 : 0xFF38BDF8);
+        }
+        graphics.fill(px - 2, py - 2, px + 3, py + 3, 0xFF0A0C12);
+        graphics.fill(px - 1, py - 1, px + 2, py + 2, 0xFFFFFFFF);
+
+        // Coords / Magma footer bar
+        if (config.isMapShowCoords()) {
+            graphics.fill(1, mapSize, mapSize - 1, totalH - 1, 0xCC07080D);
+            graphics.fill(1, mapSize, mapSize - 1, mapSize + 1, 0xFF1E2638);
+            boolean magma = pyWorld < 64.0;
+            String coordTxt = Math.round(pxWorld) + " " + Math.round(pyWorld) + " " + Math.round(pzWorld)
+                    + (magma ? " MAGMA" : "");
+            pose.pushMatrix();
+            pose.scale(0.75f, 0.75f);
+            int txtColor = magma ? 0xFFFB923C : 0xFFCBD5E1;
+            graphics.text(font, coordTxt, 5, Math.round((mapSize + 3) / 0.75f), txtColor, false);
+            pose.popMatrix();
         }
 
         pose.popMatrix();
     }
 
-    private void renderCrystalHollowsMiniMap(GuiGraphicsExtractor graphics, Font font, int hudWidth) {
-        Minecraft client = Minecraft.getInstance();
-        LocalPlayer player = client.player;
-        if (player == null) {
-            return;
+    private void drawStructurePin(
+            GuiGraphicsExtractor graphics,
+            Font font,
+            Matrix3x2fStack pose,
+            int mapSize,
+            int worldX,
+            int worldZ,
+            String label,
+            int color
+    ) {
+        int sx = toMapCoord(worldX, mapSize);
+        int sy = toMapCoord(worldZ, mapSize);
+        graphics.fill(sx - 2, sy - 2, sx + 3, sy + 3, 0xFF07080D);
+        graphics.fill(sx - 1, sy - 1, sx + 2, sy + 2, color);
+
+        if (config.isMapShowStructureNames() && label != null && !label.isEmpty()) {
+            String shortName = shortenMapLabel(label);
+            pose.pushMatrix();
+            pose.scale(0.65f, 0.65f);
+            int textW = font.width(shortName);
+            int lx = Math.round((sx + 4) / 0.65f);
+            int maxLx = Math.round((mapSize - 3) / 0.65f) - textW;
+            if (lx > maxLx) {
+                lx = Math.max(3, Math.round((sx - 4) / 0.65f) - textW);
+            }
+            int ly = Math.max(3, Math.min(Math.round((mapSize - 8) / 0.65f), Math.round((sy - 2) / 0.65f)));
+            graphics.fill(lx - 1, ly - 1, lx + textW + 1, ly + font.lineHeight, 0x9907080D);
+            graphics.text(font, shortName, lx, ly, color, false);
+            pose.popMatrix();
         }
-        String areaLower = skyblockStats.getSnapshot().areaName().toLowerCase(Locale.ROOT);
-        boolean inCh = areaLower.contains("crystal")
-                || areaLower.contains("nucleus")
-                || areaLower.contains("jungle")
-                || areaLower.contains("mithril deposits")
-                || areaLower.contains("goblin holdout")
-                || areaLower.contains("precursor")
-                || areaLower.contains("magma fields");
-        if (!inCh) {
-            return;
-        }
+    }
 
-        final int mapSize = 72;
-        final int mapX = hudWidth + 8;
-        final int mapY = 0;
-
-        // Outer border + dark slate backing
-        graphics.fill(mapX - 1, mapY - 1, mapX + mapSize + 1, mapY + mapSize + 1, 0xFF38BDF8);
-        graphics.fill(mapX, mapY, mapX + mapSize, mapY + mapSize, 0xCC0D1017);
-
-        // 4 Quadrants of Crystal Hollows (202..823)
-        int half = mapSize / 2;
-        graphics.fill(mapX, mapY, mapX + half, mapY + half, 0x3322C55E);                 // Jungle (NW)
-        graphics.fill(mapX + half, mapY, mapX + mapSize, mapY + half, 0x332DD4BF);       // Mithril Deposits (NE)
-        graphics.fill(mapX, mapY + half, mapX + half, mapY + mapSize, 0x33F97316);       // Goblin Holdout (SW)
-        graphics.fill(mapX + half, mapY + half, mapX + mapSize, mapY + mapSize, 0x3360A5FA); // Precursor (SE)
-
-        // Crystal Nucleus center square (X/Z ~463..563 out of 202..823)
-        int nucMin = toMapCoord(463.0, mapSize);
-        int nucMax = toMapCoord(563.0, mapSize);
-        graphics.fill(mapX + nucMin, mapY + nucMin, mapX + nucMax, mapY + nucMax, 0x55A855F7);
-
-        // Waypoints & structure markers
-        MiningRouteManager.RouteSnapshot route = MiningRouteManager.getInstance().getSnapshot();
-        List<MiningRouteManager.RouteWaypoint> wps = route.waypoints();
-        for (int i = 0; i < wps.size(); i++) {
-            MiningRouteManager.RouteWaypoint wp = wps.get(i);
-            int wx = mapX + toMapCoord(wp.x(), mapSize);
-            int wy = mapY + toMapCoord(wp.z(), mapSize);
-            int color = (i == route.activeIndex()) ? 0xFF4ADE80 : 0xAA38BDF8;
-            graphics.fill(wx - 1, wy - 1, wx + 2, wy + 2, color);
-        }
-        for (MiningRouteManager.StructureMarker marker : route.structureMarkers()) {
-            int sx = mapX + toMapCoord(marker.x(), mapSize);
-            int sy = mapY + toMapCoord(marker.z(), mapSize);
-            graphics.fill(sx - 2, sy - 2, sx + 2, sy + 2, marker.color());
-        }
-
-        // Player dot + look direction tick
-        int px = mapX + toMapCoord(player.getX(), mapSize);
-        int py = mapY + toMapCoord(player.getZ(), mapSize);
-        double rad = Math.toRadians(player.getYRot());
-        int dirX = (int) Math.round(-Math.sin(rad) * 4.0);
-        int dirY = (int) Math.round(Math.cos(rad) * 4.0);
-        graphics.fill(px + dirX - 1, py + dirY - 1, px + dirX + 1, py + dirY + 1, 0xFFFACC15);
-        graphics.fill(px - 1, py - 1, px + 2, py + 2, 0xFFFFFFFF);
-
-        // Y-level / Magma tag
-        String yLabel = "Y:" + Math.round(player.getY()) + (player.getY() < 64 ? " Magma" : "");
-        graphics.text(font, yLabel, mapX + 3, mapY + mapSize - font.lineHeight - 1, 0xFFE2E8F0, true);
+    private static String shortenMapLabel(String label) {
+        return switch (label) {
+            case "Mines of Divan" -> "Divan";
+            case "Fairy Grotto" -> "Grotto";
+            case "Jungle Temple" -> "Temple";
+            case "Precursor City" -> "City";
+            case "Goblin Queen" -> "Queen";
+            case "King Yolkar" -> "King";
+            case "Key Guardian" -> "Key";
+            case "Structure (Compass)" -> "Compass";
+            default -> label;
+        };
     }
 
     private static int toMapCoord(double worldCoord, int mapSize) {
         double norm = (worldCoord - 202.0) / 621.0;
-        return Math.max(1, Math.min(mapSize - 2, (int) Math.round(norm * (mapSize - 2))));
+        return Math.max(3, Math.min(mapSize - 4, (int) Math.round(norm * (mapSize - 6)) + 3));
     }
 
     private void refreshCacheIfNeeded(Font font, boolean holdingTool) {

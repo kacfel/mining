@@ -382,9 +382,18 @@ public final class MiningRouteManager {
     }
 
     public synchronized void addStructureMarker(BlockPos pos, String label, int color) {
+        addStructureMarker(pos, label, color, false);
+    }
+
+    public synchronized void addStructureMarker(BlockPos pos, String label, int color, boolean autoScanned) {
         if (pos == null) return;
-        structureMarkers.removeIf(m -> m.label.equals(label) && m.pos().distSqr(pos) < 9.0);
-        structureMarkers.add(new StructureMarker(pos.getX(), pos.getY(), pos.getZ(), label, color));
+        double mergeRadiusSq = autoScanned ? 2304.0 : 9.0; // 48 blocks dedup for multi-chunk CH structures
+        for (StructureMarker existing : structureMarkers) {
+            if (existing.label.equals(label) && existing.pos().distSqr(pos) < mergeRadiusSq) {
+                return;
+            }
+        }
+        structureMarkers.add(new StructureMarker(pos.getX(), pos.getY(), pos.getZ(), label, color, autoScanned));
     }
 
     public synchronized void clearStructureMarkers() {
@@ -652,7 +661,7 @@ public final class MiningRouteManager {
         }
     }
 
-    public record StructureMarker(int x, int y, int z, String label, int color) {
+    public record StructureMarker(int x, int y, int z, String label, int color, boolean autoScanned) {
         public BlockPos pos() {
             return new BlockPos(x, y, z);
         }

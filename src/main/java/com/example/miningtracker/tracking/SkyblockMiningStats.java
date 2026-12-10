@@ -23,7 +23,10 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.PlayerScoreEntry;
@@ -33,6 +36,7 @@ import net.minecraft.world.scores.Scoreboard;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -90,6 +94,7 @@ public final class SkyblockMiningStats {
     private static final Pattern FETCHUR_PATTERN = Pattern.compile("^\\[NPC\\] Fetchur:\\s*(?:its|theyre)\\s+([a-zA-Z, \\-]+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern MUNCHER_PATTERN = Pattern.compile("^\\[NPC\\] Fossil Muncher:\\s*the fossil i want\\s+([a-zA-Z, \\-]+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern CORPSE_LOOT_PATTERN = Pattern.compile("([A-Z]+)\\s+CORPSE LOOT!");
+    private static final Pattern CHAT_CH_COORDS_PATTERN = Pattern.compile("\\bx?:?\\s*(\\d{3})[,\\s]+y?:?\\s*(\\d{2,3})[,\\s]+z?:?\\s*(\\d{3})\\b", Pattern.CASE_INSENSITIVE);
 
     private static final Set<String> GEMSTONE_TYPES = Set.of(
             "ruby", "amber", "sapphire", "jade", "amethyst", "topaz",
@@ -168,6 +173,7 @@ public final class SkyblockMiningStats {
     private final Map<String, Double> calibratedCooldowns = new HashMap<>();
     private final Map<String, Long> sessionFlawedByGemType = new HashMap<>();
     private final List<String> activeCommissions = new ArrayList<>();
+    private final Set<Long> scannedChChunks = new HashSet<>();
 
     private long lastPollTimestampMs = 0L;
     private long lastAbilityTickSecond = -1L;
@@ -278,8 +284,13 @@ public final class SkyblockMiningStats {
         this.doublePowderActive = false;
         this.activeCommissions.clear();
         this.lastAreaName = "";
+        this.scannedChChunks.clear();
         MiningRouteManager.getInstance().clearLobbyMarkers();
         this.revision++;
+    }
+
+    public synchronized void rescanCrystalHollowsChunks() {
+        this.scannedChChunks.clear();
     }
 
     /**
@@ -430,6 +441,40 @@ public final class SkyblockMiningStats {
                 triggerAlert("WORM / SCATHA!", 1.4F);
             } else if (raw.contains("You found a Fairy Grotto")) {
                 triggerAlert("FAIRY GROTTO!", 1.3F);
+                Minecraft client = Minecraft.getInstance();
+                if (client.player != null) {
+                    MiningRouteManager.getInstance().addStructureMarker(
+                            client.player.blockPosition(), "Fairy Grotto", 0xFFEC4899, true);
+                }
+            }
+        }
+
+        // 4b. Parse player-shared coordinates in Crystal Hollows chat
+        if (isInCrystalHollowsArea(this.areaName) && cfg.isMapShowStructureFinder()) {
+            Matcher cm = CHAT_CH_COORDS_PATTERN.matcher(raw);
+            if (cm.find()) {
+                try {
+                    int cx = Integer.parseInt(cm.group(1));
+                    int cy = Integer.parseInt(cm.group(2));
+                    int cz = Integer.parseInt(cm.group(3));
+                    if (cx >= 202 && cx <= 823 && cz >= 202 && cz <= 823 && cy >= 30 && cy <= 190) {
+                        String lower = raw.toLowerCase(Locale.ROOT);
+                        String label = "Structure";
+                        int color = 0xFF38BDF8;
+                        if (lower.contains("grotto") || lower.contains("jasper")) { label = "Fairy Grotto"; color = 0xFFEC4899; }
+                        else if (lower.contains("corleone")) { label = "Corleone"; color = 0xFFEF4444; }
+                        else if (lower.contains("divan")) { label = "Mines of Divan"; color = 0xFFFACC15; }
+                        else if (lower.contains("temple")) { label = "Jungle Temple"; color = 0xFF22C55E; }
+                        else if (lower.contains("queen")) { label = "Goblin Queen"; color = 0xFFF97316; }
+                        else if (lower.contains("king") || lower.contains("yolkar")) { label = "King Yolkar"; color = 0xFFFBBF24; }
+                        else if (lower.contains("key") || lower.contains("guardian")) { label = "Key Guardian"; color = 0xFFF59E0B; }
+                        else if (lower.contains("precursor") || lower.contains("city") || lower.contains("robot")) { label = "Precursor City"; color = 0xFF60A5FA; }
+                        else if (lower.contains("bal") || lower.contains("khazad")) { label = "Bal"; color = 0xFFFB7185; }
+                        else if (lower.contains("odawa")) { label = "Odawa"; color = 0xFF4ADE80; }
+                        MiningRouteManager.getInstance().addStructureMarker(new BlockPos(cx, cy, cz), label, color, true);
+                    }
+                } catch (NumberFormatException ignored) {
+                }
             }
         }
 
@@ -637,11 +682,210 @@ public final class SkyblockMiningStats {
         parseHeldItemLore(client.player.getMainHandItem());
         scanOpenGemstoneSack(client);
         scanMineshaftCorpses(client);
+        scanCrystalHollowsStructures(client);
         updateColdDefaultAndAlarm(now);
         updateColdFreezeTimer(now);
 
         if (computeStateHash() != prevHash) {
             revision++;
+        }
+    }
+
+    public static boolean isInCrystalHollowsArea(String area) {
+        if (area == null || area.isEmpty()) {
+            return false;
+        }
+        String lower = area.toLowerCase(Locale.ROOT);
+        return lower.contains("crystal")
+                || lower.contains("nucleus")
+                || lower.contains("jungle")
+                || lower.contains("mithril deposits")
+                || lower.contains("goblin")
+                || lower.contains("precursor")
+                || lower.contains("magma fields")
+                || lower.contains("mines of divan")
+                || lower.contains("fairy grotto")
+                || lower.contains("khazad")
+                || lower.contains("dragon's lair");
+    }
+
+    private void scanCrystalHollowsStructures(Minecraft client) {
+        MiningTrackerConfig cfg = MiningTrackerConfig.getInstance();
+        if (!cfg.isMapShowStructureFinder() || client.level == null || client.player == null) {
+            return;
+        }
+        if (!isInCrystalHollowsArea(this.areaName)) {
+            return;
+        }
+
+        MiningRouteManager routeMgr = MiningRouteManager.getInstance();
+
+        // Always keep Crystal Nucleus pinned on map
+        routeMgr.addStructureMarker(new BlockPos(513, 106, 513), "Nucleus", 0xFFA855F7, true);
+
+        // Pin current sub-area if inside a named structure room
+        String lowerArea = this.areaName.toLowerCase(Locale.ROOT);
+        BlockPos playerPos = client.player.blockPosition();
+        if (lowerArea.contains("fairy grotto")) routeMgr.addStructureMarker(playerPos, "Fairy Grotto", 0xFFEC4899, true);
+        else if (lowerArea.contains("mines of divan")) routeMgr.addStructureMarker(playerPos, "Mines of Divan", 0xFFFACC15, true);
+        else if (lowerArea.contains("jungle temple")) routeMgr.addStructureMarker(playerPos, "Jungle Temple", 0xFF22C55E, true);
+        else if (lowerArea.contains("goblin queen")) routeMgr.addStructureMarker(playerPos, "Goblin Queen", 0xFFF97316, true);
+        else if (lowerArea.contains("precursor city")) routeMgr.addStructureMarker(playerPos, "Precursor City", 0xFF60A5FA, true);
+        else if (lowerArea.contains("khazad")) routeMgr.addStructureMarker(playerPos, "Bal", 0xFFFB7185, true);
+
+        int radiusChunks = cfg.getMapScanRadiusChunks();
+        double maxEntityDistSq = Math.pow(radiusChunks * 16.0 + 16.0, 2);
+
+        // 1. Fast entity scan (Bosses, NPCs & Guardians within chunk radius)
+        for (Entity entity : client.level.entitiesForRendering()) {
+            if (entity.distanceToSqr(client.player) > maxEntityDistSq) {
+                continue;
+            }
+            if (!entity.hasCustomName()) {
+                continue;
+            }
+            String name = ChatFormatting.stripFormatting(entity.getCustomName().getString());
+            if (name == null || name.isBlank()) {
+                continue;
+            }
+            String lower = name.toLowerCase(Locale.ROOT);
+            BlockPos pos = entity.blockPosition();
+            if (pos.getX() < 202 || pos.getX() > 823 || pos.getZ() < 202 || pos.getZ() > 823) {
+                continue;
+            }
+            if (lower.contains("king yolkar")) {
+                routeMgr.addStructureMarker(pos, "King Yolkar", 0xFFFBBF24, true);
+            } else if (lower.contains("goblin queen")) {
+                routeMgr.addStructureMarker(pos, "Goblin Queen", 0xFFF97316, true);
+            } else if (lower.contains("professor robot")) {
+                routeMgr.addStructureMarker(pos, "Precursor City", 0xFF60A5FA, true);
+            } else if (lower.contains("corleone")) {
+                routeMgr.addStructureMarker(pos, "Corleone", 0xFFEF4444, true);
+            } else if (lower.contains("key guardian")) {
+                routeMgr.addStructureMarker(pos, "Key Guardian", 0xFFF59E0B, true);
+            } else if (lower.contains("odawa")) {
+                routeMgr.addStructureMarker(pos, "Odawa", 0xFF4ADE80, true);
+            } else if (lower.contains("bal ") || lower.equals("bal") || (lower.contains("bal") && pos.getY() < 75)) {
+                routeMgr.addStructureMarker(pos, "Bal", 0xFFFB7185, true);
+            } else if (lower.contains("xalx")) {
+                routeMgr.addStructureMarker(pos, "Xalx", 0xFFA78BFA, true);
+            }
+        }
+
+        // 2. Incremental chunk block-signature scan up to configured chunk radius (default 8 chunks = 128 blocks)
+        int pcx = playerPos.getX() >> 4;
+        int pcz = playerPos.getZ() >> 4;
+        int chunksScannedThisTick = 0;
+        for (int r = 0; r <= radiusChunks && chunksScannedThisTick < 8; r++) {
+            for (int dx = -r; dx <= r && chunksScannedThisTick < 8; dx++) {
+                for (int dz = -r; dz <= r && chunksScannedThisTick < 8; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) {
+                        continue;
+                    }
+                    int cx = pcx + dx;
+                    int cz = pcz + dz;
+                    int worldCenterX = cx * 16 + 8;
+                    int worldCenterZ = cz * 16 + 8;
+                    if (worldCenterX < 202 || worldCenterX > 823 || worldCenterZ < 202 || worldCenterZ > 823) {
+                        continue;
+                    }
+                    long key = (((long) cx) << 32) ^ (cz & 0xFFFFFFFFL);
+                    if (scannedChChunks.contains(key)) {
+                        continue;
+                    }
+                    if (!client.level.getChunkSource().hasChunk(cx, cz)) {
+                        continue;
+                    }
+                    LevelChunk chunk = client.level.getChunk(cx, cz);
+                    scannedChChunks.add(key);
+                    chunksScannedThisTick++;
+                    inspectCrystalChunk(client.level, chunk, cx, cz, routeMgr);
+                }
+            }
+        }
+    }
+
+    private static void inspectCrystalChunk(
+            ClientLevel level,
+            LevelChunk chunk,
+            int cx,
+            int cz,
+            MiningRouteManager routeMgr
+    ) {
+        int grottoGlass = 0;
+        int goldBlocks = 0;
+        int chiseledBricks = 0;
+        int mossyCobble = 0;
+        int polishedAndesite = 0;
+        int seaLanterns = 0;
+        int darkOakPlanks = 0;
+
+        int sumGrottoY = 0;
+        int sumGoldY = 0;
+        int sumTempleY = 0;
+        int sumCityY = 0;
+
+        LevelChunkSection[] sections = chunk.getSections();
+        for (int s = 0; s < sections.length; s++) {
+            LevelChunkSection section = sections[s];
+            if (section == null || section.hasOnlyAir()) {
+                continue;
+            }
+            int baseY = level.getSectionYFromSectionIndex(s) * 16;
+            if (baseY + 15 < 31 || baseY > 188) {
+                continue;
+            }
+            for (int y = 0; y < 16; y++) {
+                int wy = baseY + y;
+                if (wy < 31 || wy > 188) continue;
+                for (int x = 0; x < 16; x++) {
+                    for (int z = 0; z < 16; z++) {
+                        Block b = section.getBlockState(x, y, z).getBlock();
+                        if (b == Blocks.MAGENTA_STAINED_GLASS
+                                || b == Blocks.MAGENTA_STAINED_GLASS_PANE
+                                || b == Blocks.PINK_STAINED_GLASS
+                                || b == Blocks.PINK_STAINED_GLASS_PANE) {
+                            grottoGlass++;
+                            sumGrottoY += wy;
+                        } else if (b == Blocks.GOLD_BLOCK) {
+                            goldBlocks++;
+                            sumGoldY += wy;
+                        } else if (b == Blocks.CHISELED_STONE_BRICKS) {
+                            chiseledBricks++;
+                            sumTempleY += wy;
+                        } else if (b == Blocks.MOSSY_COBBLESTONE) {
+                            mossyCobble++;
+                        } else if (b == Blocks.POLISHED_ANDESITE) {
+                            polishedAndesite++;
+                            sumCityY += wy;
+                        } else if (b == Blocks.SEA_LANTERN) {
+                            seaLanterns++;
+                        } else if (b == Blocks.DARK_OAK_PLANKS) {
+                            darkOakPlanks++;
+                        }
+                    }
+                }
+            }
+        }
+
+        int wx = cx * 16 + 8;
+        int wz = cz * 16 + 8;
+        boolean outsideNucleus = Math.abs(wx - 513) > 55 || Math.abs(wz - 513) > 55;
+
+        if (grottoGlass >= 4) {
+            routeMgr.addStructureMarker(new BlockPos(wx, sumGrottoY / grottoGlass, wz), "Fairy Grotto", 0xFFEC4899, true);
+        }
+        if (goldBlocks >= 12 && outsideNucleus) {
+            routeMgr.addStructureMarker(new BlockPos(wx, sumGoldY / goldBlocks, wz), "Mines of Divan", 0xFFFACC15, true);
+        }
+        if (wx < 513 && wz < 513 && chiseledBricks >= 6 && mossyCobble >= 6) {
+            routeMgr.addStructureMarker(new BlockPos(wx, sumTempleY / chiseledBricks, wz), "Jungle Temple", 0xFF22C55E, true);
+        }
+        if (wx >= 513 && wz >= 513 && polishedAndesite >= 24 && seaLanterns >= 2) {
+            routeMgr.addStructureMarker(new BlockPos(wx, sumCityY / polishedAndesite, wz), "Precursor City", 0xFF60A5FA, true);
+        }
+        if (wx < 513 && wz >= 513 && goldBlocks >= 4 && darkOakPlanks >= 6 && outsideNucleus) {
+            routeMgr.addStructureMarker(new BlockPos(wx, sumGoldY / goldBlocks, wz), "Goblin Queen", 0xFFF97316, true);
         }
     }
 

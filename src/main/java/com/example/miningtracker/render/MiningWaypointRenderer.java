@@ -50,6 +50,9 @@ public final class MiningWaypointRenderer {
         }
 
         for (MiningRouteManager.StructureMarker marker : snap.structureMarkers()) {
+            if (marker.autoScanned() && !cfg.isMapRenderStructures3d()) {
+                continue;
+            }
             AABB box = new AABB(marker.pos());
             int fill = (marker.color() & 0x00FFFFFF) | 0x44000000;
             Gizmos.cuboid(box, GizmoStyle.strokeAndFill(marker.color(), 2.5F, fill)).setAlwaysOnTop();

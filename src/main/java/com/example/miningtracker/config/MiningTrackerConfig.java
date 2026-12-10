@@ -101,8 +101,20 @@ public final class MiningTrackerConfig {
     private boolean showMineshaftCounter = true;
     private boolean showRouteStatus = true;
 
-    // Nowe funkcje Hypixel Mining QoL / Solvery / Mapa CH / Mineshaft
+    // Crystal Hollows Mini-Map & 8-Chunk Structure Finder
     private boolean showCrystalHollowsMap = true;
+    private int mapX = 220;
+    private int mapY = 10;
+    private float mapScale = 1.0f;
+    private int mapSizePx = 112;
+    private int mapBgOpacityPct = 82;
+    private boolean mapShowQuadrants = true;
+    private boolean mapShowStructureFinder = true;
+    private int mapScanRadiusChunks = 8;
+    private boolean mapShowStructureNames = true;
+    private boolean mapShowRouteWaypoints = true;
+    private boolean mapShowCoords = true;
+    private boolean mapRenderStructures3d = true;
     private boolean highlightPowderChests = true;
     private boolean mineshaftCorpseFinder = true;
     private boolean mineshaftAutoExitWaypoint = true;
@@ -179,6 +191,16 @@ public final class MiningTrackerConfig {
         lowFuelThresholdPct = Math.max(0, Math.min(50, lowFuelThresholdPct));
         highColdThreshold = Math.max(0, Math.min(95, highColdThreshold));
         flawedGemstonePrice = Math.max(100, Math.min(5_000, flawedGemstonePrice));
+        mapX = Math.max(0, Math.min(3840, mapX));
+        mapY = Math.max(0, Math.min(2160, mapY));
+        if (Float.isNaN(mapScale) || Float.isInfinite(mapScale) || mapScale <= 0.0f) {
+            mapScale = 1.0f;
+        } else {
+            mapScale = Math.max(MIN_HUD_SCALE, Math.min(MAX_HUD_SCALE, mapScale));
+        }
+        mapSizePx = mapSizePx <= 0 ? 112 : Math.max(64, Math.min(180, mapSizePx));
+        mapBgOpacityPct = Math.max(0, Math.min(100, mapBgOpacityPct));
+        mapScanRadiusChunks = mapScanRadiusChunks <= 0 ? 8 : Math.max(2, Math.min(8, mapScanRadiusChunks));
     }
 
     public synchronized boolean isHudEnabled() { return hudEnabled; }
@@ -354,6 +376,42 @@ public final class MiningTrackerConfig {
 
     public synchronized boolean isShowCrystalHollowsMap() { return showCrystalHollowsMap; }
     public synchronized void setShowCrystalHollowsMap(boolean showCrystalHollowsMap) { this.showCrystalHollowsMap = showCrystalHollowsMap; }
+
+    public synchronized int getMapX() { return mapX; }
+    public synchronized void setMapX(int mapX) { this.mapX = Math.max(0, Math.min(3840, mapX)); }
+
+    public synchronized int getMapY() { return mapY; }
+    public synchronized void setMapY(int mapY) { this.mapY = Math.max(0, Math.min(2160, mapY)); }
+
+    public synchronized float getMapScale() { return mapScale; }
+    public synchronized void setMapScale(float mapScale) { this.mapScale = Math.max(MIN_HUD_SCALE, Math.min(MAX_HUD_SCALE, mapScale)); }
+
+    public synchronized int getMapSizePx() { return mapSizePx; }
+    public synchronized void setMapSizePx(int mapSizePx) { this.mapSizePx = Math.max(64, Math.min(180, mapSizePx)); }
+
+    public synchronized int getMapBgOpacityPct() { return mapBgOpacityPct; }
+    public synchronized void setMapBgOpacityPct(int mapBgOpacityPct) { this.mapBgOpacityPct = Math.max(0, Math.min(100, mapBgOpacityPct)); }
+
+    public synchronized boolean isMapShowQuadrants() { return mapShowQuadrants; }
+    public synchronized void setMapShowQuadrants(boolean mapShowQuadrants) { this.mapShowQuadrants = mapShowQuadrants; }
+
+    public synchronized boolean isMapShowStructureFinder() { return mapShowStructureFinder; }
+    public synchronized void setMapShowStructureFinder(boolean mapShowStructureFinder) { this.mapShowStructureFinder = mapShowStructureFinder; }
+
+    public synchronized int getMapScanRadiusChunks() { return mapScanRadiusChunks; }
+    public synchronized void setMapScanRadiusChunks(int mapScanRadiusChunks) { this.mapScanRadiusChunks = Math.max(2, Math.min(8, mapScanRadiusChunks)); }
+
+    public synchronized boolean isMapShowStructureNames() { return mapShowStructureNames; }
+    public synchronized void setMapShowStructureNames(boolean mapShowStructureNames) { this.mapShowStructureNames = mapShowStructureNames; }
+
+    public synchronized boolean isMapShowRouteWaypoints() { return mapShowRouteWaypoints; }
+    public synchronized void setMapShowRouteWaypoints(boolean mapShowRouteWaypoints) { this.mapShowRouteWaypoints = mapShowRouteWaypoints; }
+
+    public synchronized boolean isMapShowCoords() { return mapShowCoords; }
+    public synchronized void setMapShowCoords(boolean mapShowCoords) { this.mapShowCoords = mapShowCoords; }
+
+    public synchronized boolean isMapRenderStructures3d() { return mapRenderStructures3d; }
+    public synchronized void setMapRenderStructures3d(boolean mapRenderStructures3d) { this.mapRenderStructures3d = mapRenderStructures3d; }
 
     public synchronized boolean isHighlightPowderChests() { return highlightPowderChests; }
     public synchronized void setHighlightPowderChests(boolean highlightPowderChests) { this.highlightPowderChests = highlightPowderChests; }

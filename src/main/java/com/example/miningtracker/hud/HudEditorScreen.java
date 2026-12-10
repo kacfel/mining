@@ -22,11 +22,18 @@ public final class HudEditorScreen extends Screen {
     private static final int BUTTON_BG = 0xFF1A2233;
     private static final int BUTTON_HOVER = 0xFF25324B;
 
+    private enum Target {
+        NONE,
+        HUD,
+        MAP
+    }
+
     private final Screen parent;
     private final MiningTrackerConfig config;
     private final MiningHudOverlay hudOverlay;
 
-    private boolean dragging = false;
+    private Target activeDrag = Target.NONE;
+    private Target lastSelected = Target.HUD;
     private int dragOffsetX = 0;
     private int dragOffsetY = 0;
 
@@ -57,19 +64,32 @@ public final class HudEditorScreen extends Screen {
 
         int hudX = config.getHudX();
         int hudY = config.getHudY();
-        float scale = config.getHudScale();
-        int boxW = Math.round(hudOverlay.getUnscaledBoxWidth(this.font) * scale);
-        int boxH = Math.round(hudOverlay.getUnscaledBoxHeight(this.font) * scale);
+        float hudScale = config.getHudScale();
+        int hudW = Math.round(hudOverlay.getUnscaledBoxWidth(this.font) * hudScale);
+        int hudH = Math.round(hudOverlay.getUnscaledBoxHeight(this.font) * hudScale);
 
-        // Render live HUD preview
-        hudOverlay.renderEditorPreview(graphics, this.font, hudX, hudY, scale);
+        // Render live Stats HUD preview
+        hudOverlay.renderEditorPreview(graphics, this.font, hudX, hudY, hudScale);
+        int hudOutline = (activeDrag == Target.HUD || lastSelected == Target.HUD) ? 0xFFA855F7 : ACCENT_CYAN;
+        drawOutline(graphics, hudX - 2, hudY - 2, hudX + hudW + 2, hudY + hudH + 2, hudOutline);
+        graphics.text(this.font, "HUD Info", hudX, Math.max(2, hudY - 11), hudOutline, true);
 
-        // Highlight outline around HUD
-        int outlineColor = dragging ? 0xFFA855F7 : ACCENT_CYAN;
-        drawOutline(graphics, hudX - 2, hudY - 2, hudX + boxW + 2, hudY + boxH + 2, outlineColor);
+        // Render independent CH Radar Map preview
+        if (config.isShowCrystalHollowsMap()) {
+            int mapX = config.getMapX();
+            int mapY = config.getMapY();
+            float mapScale = config.getMapScale();
+            int mapW = Math.round(hudOverlay.getUnscaledMapWidth() * mapScale);
+            int mapH = Math.round(hudOverlay.getUnscaledMapHeight() * mapScale);
+
+            hudOverlay.renderMapEditorPreview(graphics, this.font, mapX, mapY, mapScale);
+            int mapOutline = (activeDrag == Target.MAP || lastSelected == Target.MAP) ? 0xFFA855F7 : ACCENT_CYAN;
+            drawOutline(graphics, mapX - 2, mapY - 2, mapX + mapW + 2, mapY + mapH + 2, mapOutline);
+            graphics.text(this.font, "CH Map", mapX, Math.max(2, mapY - 11), mapOutline, true);
+        }
 
         // Bottom control bar
-        int barW = 310;
+        int barW = 340;
         int barH = 44;
         int barX = (this.width - barW) / 2;
         int barY = this.height - barH - 18;
@@ -77,21 +97,25 @@ public final class HudEditorScreen extends Screen {
         graphics.fill(barX, barY, barX + barW, barY + barH, PANEL_BG);
         drawOutline(graphics, barX, barY, barX + barW, barY + barH, PANEL_BORDER);
 
-        String info = String.format(Locale.ROOT, "X: %d  Y: %d  Scale: %.2fx  (Scroll = scale)", hudX, hudY, scale);
+        String info = (lastSelected == Target.MAP && config.isShowCrystalHollowsMap())
+                ? String.format(Locale.ROOT, "[CH Map] X: %d  Y: %d  Scale: %.2fx  (Drag / Scroll)",
+                config.getMapX(), config.getMapY(), config.getMapScale())
+                : String.format(Locale.ROOT, "[HUD Info] X: %d  Y: %d  Scale: %.2fx  (Drag / Scroll)",
+                hudX, hudY, hudScale);
         graphics.text(this.font, info, barX + 10, barY + 7, 0xFFCBD5E1, false);
 
         int resetBtnX = barX + 10;
         int resetBtnY = barY + 20;
-        int resetBtnW = 135;
+        int resetBtnW = 150;
         int resetBtnH = 18;
         boolean resetHovered = isInRect(mouseX, mouseY, resetBtnX, resetBtnY, resetBtnW, resetBtnH);
         graphics.fill(resetBtnX, resetBtnY, resetBtnX + resetBtnW, resetBtnY + resetBtnH, resetHovered ? BUTTON_HOVER : BUTTON_BG);
         drawOutline(graphics, resetBtnX, resetBtnY, resetBtnX + resetBtnW, resetBtnY + resetBtnH, PANEL_BORDER);
-        drawCenteredText(graphics, "Reset Position", resetBtnX + resetBtnW / 2, resetBtnY + 5, 0xFFF8FAFC);
+        drawCenteredText(graphics, "Reset Positions", resetBtnX + resetBtnW / 2, resetBtnY + 5, 0xFFF8FAFC);
 
-        int doneBtnX = barX + barW - 145;
+        int doneBtnX = barX + barW - 160;
         int doneBtnY = barY + 20;
-        int doneBtnW = 135;
+        int doneBtnW = 150;
         int doneBtnH = 18;
         boolean doneHovered = isInRect(mouseX, mouseY, doneBtnX, doneBtnY, doneBtnW, doneBtnH);
         graphics.fill(doneBtnX, doneBtnY, doneBtnX + doneBtnW, doneBtnY + doneBtnH, doneHovered ? 0xFF0284C7 : 0xFF0369A1);
@@ -108,36 +132,55 @@ public final class HudEditorScreen extends Screen {
         double mx = event.x();
         double my = event.y();
 
-        int barW = 310;
+        int barW = 340;
         int barH = 44;
         int barX = (this.width - barW) / 2;
         int barY = this.height - barH - 18;
 
         int resetBtnX = barX + 10;
         int resetBtnY = barY + 20;
-        if (isInRect(mx, my, resetBtnX, resetBtnY, 135, 18)) {
+        if (isInRect(mx, my, resetBtnX, resetBtnY, 150, 18)) {
             config.setHudX(10);
             config.setHudY(10);
             config.setHudScale(1.0f);
+            config.setMapX(220);
+            config.setMapY(10);
+            config.setMapScale(1.0f);
             MiningHudOverlay.invalidateCache();
             return true;
         }
 
-        int doneBtnX = barX + barW - 145;
+        int doneBtnX = barX + barW - 160;
         int doneBtnY = barY + 20;
-        if (isInRect(mx, my, doneBtnX, doneBtnY, 135, 18)) {
+        if (isInRect(mx, my, doneBtnX, doneBtnY, 150, 18)) {
             onClose();
             return true;
         }
 
+        if (config.isShowCrystalHollowsMap()) {
+            int mapX = config.getMapX();
+            int mapY = config.getMapY();
+            float mapScale = config.getMapScale();
+            int mapW = Math.round(hudOverlay.getUnscaledMapWidth() * mapScale);
+            int mapH = Math.round(hudOverlay.getUnscaledMapHeight() * mapScale);
+            if (isInRect(mx, my, mapX - 6, mapY - 6, mapW + 12, mapH + 12)) {
+                activeDrag = Target.MAP;
+                lastSelected = Target.MAP;
+                dragOffsetX = (int) mx - mapX;
+                dragOffsetY = (int) my - mapY;
+                return true;
+            }
+        }
+
         int hudX = config.getHudX();
         int hudY = config.getHudY();
-        float scale = config.getHudScale();
-        int boxW = Math.round(hudOverlay.getUnscaledBoxWidth(this.font) * scale);
-        int boxH = Math.round(hudOverlay.getUnscaledBoxHeight(this.font) * scale);
+        float hudScale = config.getHudScale();
+        int hudW = Math.round(hudOverlay.getUnscaledBoxWidth(this.font) * hudScale);
+        int hudH = Math.round(hudOverlay.getUnscaledBoxHeight(this.font) * hudScale);
 
-        if (isInRect(mx, my, hudX - 6, hudY - 6, boxW + 12, boxH + 12)) {
-            dragging = true;
+        if (isInRect(mx, my, hudX - 6, hudY - 6, hudW + 12, hudH + 12)) {
+            activeDrag = Target.HUD;
+            lastSelected = Target.HUD;
             dragOffsetX = (int) mx - hudX;
             dragOffsetY = (int) my - hudY;
             return true;
@@ -148,17 +191,26 @@ public final class HudEditorScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (dragging && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+        if (activeDrag == Target.HUD && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             float scale = config.getHudScale();
             int boxW = Math.round(hudOverlay.getUnscaledBoxWidth(this.font) * scale);
             int boxH = Math.round(hudOverlay.getUnscaledBoxHeight(this.font) * scale);
             int maxX = Math.max(0, this.width - boxW);
             int maxY = Math.max(0, this.height - boxH);
 
-            int newX = Math.max(0, Math.min(maxX, (int) event.x() - dragOffsetX));
-            int newY = Math.max(0, Math.min(maxY, (int) event.y() - dragOffsetY));
-            config.setHudX(newX);
-            config.setHudY(newY);
+            config.setHudX(Math.max(0, Math.min(maxX, (int) event.x() - dragOffsetX)));
+            config.setHudY(Math.max(0, Math.min(maxY, (int) event.y() - dragOffsetY)));
+            return true;
+        }
+        if (activeDrag == Target.MAP && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            float scale = config.getMapScale();
+            int boxW = Math.round(hudOverlay.getUnscaledMapWidth() * scale);
+            int boxH = Math.round(hudOverlay.getUnscaledMapHeight() * scale);
+            int maxX = Math.max(0, this.width - boxW);
+            int maxY = Math.max(0, this.height - boxH);
+
+            config.setMapX(Math.max(0, Math.min(maxX, (int) event.x() - dragOffsetX)));
+            config.setMapY(Math.max(0, Math.min(maxY, (int) event.y() - dragOffsetY)));
             return true;
         }
         return super.mouseDragged(event, dx, dy);
@@ -167,7 +219,7 @@ public final class HudEditorScreen extends Screen {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
-            dragging = false;
+            activeDrag = Target.NONE;
         }
         return super.mouseReleased(event);
     }
@@ -175,8 +227,25 @@ public final class HudEditorScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         float delta = verticalAmount > 0 ? 0.05f : -0.05f;
-        float rounded = Math.round((config.getHudScale() + delta) * 20.0f) / 20.0f;
-        config.setHudScale(rounded);
+        Target scrollTarget = lastSelected;
+        if (config.isShowCrystalHollowsMap()) {
+            int mx = config.getMapX();
+            int my = config.getMapY();
+            float ms = config.getMapScale();
+            int mw = Math.round(hudOverlay.getUnscaledMapWidth() * ms);
+            int mh = Math.round(hudOverlay.getUnscaledMapHeight() * ms);
+            if (isInRect(mouseX, mouseY, mx - 6, my - 6, mw + 12, mh + 12)) {
+                scrollTarget = Target.MAP;
+                lastSelected = Target.MAP;
+            }
+        }
+        if (scrollTarget == Target.MAP && config.isShowCrystalHollowsMap()) {
+            float rounded = Math.round((config.getMapScale() + delta) * 20.0f) / 20.0f;
+            config.setMapScale(rounded);
+        } else {
+            float rounded = Math.round((config.getHudScale() + delta) * 20.0f) / 20.0f;
+            config.setHudScale(rounded);
+        }
         return true;
     }
 
