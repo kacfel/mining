@@ -1,0 +1,776 @@
+package com.example.miningtracker.config;
+
+import com.example.miningtracker.hud.HudEditorScreen;
+import com.example.miningtracker.hud.MiningHudOverlay;
+import com.example.miningtracker.tracking.MiningTrackerManager;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * Sleek dark-slate configuration GUI inspired by IQ Mod / modern Hypixel SkyBlock addons.
+ */
+public final class MiningTrackerGuiScreen extends Screen {
+    private static final int BG_WINDOW = 0xEB0E1118;
+    private static final int BG_SIDEBAR = 0xF50A0C12;
+    private static final int BG_CARD = 0xFF151924;
+    private static final int BG_CARD_HOVER = 0xFF1B2130;
+    private static final int BORDER_SUBTLE = 0xFF263047;
+    private static final int ACCENT_CYAN = 0xFF38BDF8;
+    private static final int ACCENT_PURPLE = 0xFFA855F7;
+    private static final int TEXT_PRIMARY = 0xFFF8FAFC;
+    private static final int TEXT_MUTED = 0xFF94A3B8;
+    private static final int TOGGLE_ON = 0xFF22C55E;
+    private static final int TOGGLE_OFF = 0xFF334155;
+    private static final int DANGER_RED = 0xFFEF4444;
+    private static final int DANGER_RED_DARK = 0xFF7F1D1D;
+
+    private static final int SIDEBAR_WIDTH = 138;
+    private static final int HEADER_HEIGHT = 34;
+
+    private final Screen parent;
+    private final MiningTrackerConfig config;
+    private final MiningTrackerManager manager;
+
+    private Tab activeTab = Tab.GENERAL;
+    private double scrollOffset = 0.0;
+    private int maxScroll = 0;
+    private boolean confirmTotalReset = false;
+
+    private final List<OptionEntry> currentEntries = new ArrayList<>();
+    private SliderEntry activeSlider = null;
+
+    public MiningTrackerGuiScreen(Screen parent) {
+        super(Component.literal("Mining Tracker"));
+        this.parent = parent;
+        this.config = MiningTrackerConfig.getInstance();
+        this.manager = MiningTrackerManager.getInstance();
+        rebuildTabEntries();
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        // Custom backdrop is drawn in extractRenderState
+    }
+
+    private int winW() {
+        return Math.min(480, Math.max(340, this.width - 36));
+    }
+
+    private int winH() {
+        return Math.min(310, Math.max(220, this.height - 36));
+    }
+
+    private int winX() {
+        return (this.width - winW()) / 2;
+    }
+
+    private int winY() {
+        return (this.height - winH()) / 2;
+    }
+
+    private void rebuildTabEntries() {
+        currentEntries.clear();
+        scrollOffset = 0.0;
+        confirmTotalReset = false;
+
+        switch (activeTab) {
+            case GENERAL -> {
+                currentEntries.add(new ToggleEntry(
+                        "Włącz nakładkę HUD",
+                        "Pokazuje lub ukrywa okienko statystyk na ekranie.",
+                        config::isHudEnabled,
+                        val -> {
+                            config.setHudEnabled(val);
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new IntSliderEntry(
+                        "Pozycja X",
+                        "Poziome położenie HUD (lub użyj Edytora HUD).",
+                        0, 1920,
+                        config::getHudX,
+                        config::setHudX,
+                        v -> v + " px"
+                ));
+                currentEntries.add(new IntSliderEntry(
+                        "Pozycja Y",
+                        "Pionowe położenie HUD (lub użyj Edytora HUD).",
+                        0, 1080,
+                        config::getHudY,
+                        config::setHudY,
+                        v -> v + " px"
+                ));
+                currentEntries.add(new FloatSliderEntry(
+                        "Skala HUD",
+                        "Rozmiar tekstu i tła nakładki (0.50x - 2.00x).",
+                        MiningTrackerConfig.MIN_HUD_SCALE, MiningTrackerConfig.MAX_HUD_SCALE, 0.05f,
+                        config::getHudScale,
+                        config::setHudScale,
+                        v -> String.format(Locale.ROOT, "%.2fx", v)
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Cień czcionki",
+                        "Dodaje czytelny cień pod wyświetlanym tekstem.",
+                        config::isTextShadow,
+                        config::setTextShadow
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Półprzezroczyste tło",
+                        "Rysuje ciemny panel z niebieskim paskiem akcentu pod HUD.",
+                        config::isDrawBackground,
+                        config::setDrawBackground
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Skrócony format liczb",
+                        "Wyświetla np. 12.4k zamiast 12400 w licznikach Sesja i Łącznie.",
+                        config::isCompactNumbers,
+                        val -> {
+                            config.setCompactNumbers(val);
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+            }
+            case SKYBLOCK -> {
+                currentEntries.add(new ToggleEntry(
+                        "Tryb Hypixel SkyBlock (Custom Mining)",
+                        "Śledzi zmiany bloków z pakietów serwera: Gemstony, Mithril, Titanium, Hard Stone, Glacite, Umber, Tungsten i rudy.",
+                        config::isHypixelMode,
+                        config::setHypixelMode
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Licz Mining Spread / Efficient Miner",
+                        "Zlicza dodatkowe bloki niszczone obok celu (Mole, Mining Spread, Pickobulus).",
+                        config::isCountMiningSpread,
+                        config::setCountMiningSpread
+                ));
+                currentEntries.add(new IntSliderEntry(
+                        "Próg bezczynności (AFK)",
+                        "Przerwa między blokami powyżej tego progu nie zawyża czasu kopania (dodaje tylko 250ms).",
+                        MiningTrackerConfig.MIN_IDLE_THRESHOLD_MS, MiningTrackerConfig.MAX_IDLE_THRESHOLD_MS,
+                        config::getIdleThresholdMs,
+                        config::setIdleThresholdMs,
+                        ms -> String.format(Locale.ROOT, "%.1f s", ms / 1000.0)
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Tylko narzędzia górnicze",
+                        "Zlicza wykopane bloki tylko gdy trzymasz kilof/drill/łopatę/siekierę (DataComponents.TOOL lub tagi).",
+                        config::isRequireMiningTool,
+                        config::setRequireMiningTool
+                ));
+            }
+            case STATS -> {
+                currentEntries.add(new StatsOverviewEntry(manager, config));
+                currentEntries.add(new ButtonEntry(
+                        "Resetuj bieżącą sesję",
+                        "Natychmiast zeruje licznik bloków sesji oraz stoper BPH.",
+                        () -> "Resetuj sesję",
+                        () -> false,
+                        () -> {
+                            manager.resetSession();
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new ButtonEntry(
+                        "Resetuj całkowity licznik",
+                        "Wyzeruje wszystkie zapisane bloki w pliku mining_stats.json (wymaga 2 kliknięć).",
+                        () -> confirmTotalReset ? "POTWIERDŹ RESET!" : "Wyzeruj łącznie",
+                        () -> confirmTotalReset,
+                        () -> {
+                            if (!confirmTotalReset) {
+                                confirmTotalReset = true;
+                            } else {
+                                confirmTotalReset = false;
+                                manager.resetTotalAndSave();
+                                MiningHudOverlay.invalidateCache();
+                            }
+                        }
+                ));
+            }
+        }
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        graphics.fill(0, 0, this.width, this.height, 0x8806080D);
+
+        int wx = winX();
+        int wy = winY();
+        int ww = winW();
+        int wh = winH();
+
+        // Main window container
+        graphics.fill(wx, wy, wx + ww, wy + wh, BG_WINDOW);
+        graphics.fill(wx, wy, wx + SIDEBAR_WIDTH, wy + wh, BG_SIDEBAR);
+
+        // Top gradient accent bar
+        graphics.fillGradient(wx, wy, wx + ww / 2, wy + 2, ACCENT_CYAN, ACCENT_PURPLE);
+        graphics.fillGradient(wx + ww / 2, wy, wx + ww, wy + 2, ACCENT_PURPLE, ACCENT_CYAN);
+
+        // Outer border & sidebar divider
+        drawOutline(graphics, wx, wy, wx + ww, wy + wh, BORDER_SUBTLE);
+        graphics.fill(wx + SIDEBAR_WIDTH, wy + 2, wx + SIDEBAR_WIDTH + 1, wy + wh - 1, BORDER_SUBTLE);
+
+        // Sidebar brand header
+        graphics.text(this.font, "MINING", wx + 14, wy + 12, ACCENT_CYAN, true);
+        graphics.text(this.font, "TRACKER", wx + 14 + this.font.width("MINING "), wy + 12, TEXT_PRIMARY, true);
+        graphics.text(this.font, "26.2 • SKYBLOCK", wx + 14, wy + 24, TEXT_MUTED, false);
+
+        // Sidebar tabs
+        int tabY = wy + 48;
+        for (Tab tab : Tab.values()) {
+            boolean selected = (tab == activeTab);
+            boolean hovered = isInRect(mouseX, mouseY, wx + 8, tabY, SIDEBAR_WIDTH - 16, 26);
+
+            if (selected) {
+                graphics.fill(wx + 8, tabY, wx + SIDEBAR_WIDTH - 8, tabY + 26, 0xFF192236);
+                graphics.fill(wx + 8, tabY + 3, wx + 11, tabY + 23, ACCENT_CYAN);
+            } else if (hovered) {
+                graphics.fill(wx + 8, tabY, wx + SIDEBAR_WIDTH - 8, tabY + 26, 0xFF121622);
+            }
+
+            int textColor = selected ? TEXT_PRIMARY : (hovered ? 0xFFE2E8F0 : TEXT_MUTED);
+            graphics.text(this.font, tab.label, wx + 18, tabY + 9, textColor, false);
+            tabY += 32;
+        }
+
+        // Bottom sidebar button: HUD Editor
+        int editorBtnX = wx + 10;
+        int editorBtnY = wy + wh - 34;
+        int editorBtnW = SIDEBAR_WIDTH - 20;
+        int editorBtnH = 24;
+        boolean editorHovered = isInRect(mouseX, mouseY, editorBtnX, editorBtnY, editorBtnW, editorBtnH);
+        graphics.fill(editorBtnX, editorBtnY, editorBtnX + editorBtnW, editorBtnY + editorBtnH,
+                editorHovered ? 0xFF0284C7 : 0xFF0E4A6F);
+        drawOutline(graphics, editorBtnX, editorBtnY, editorBtnX + editorBtnW, editorBtnY + editorBtnH, ACCENT_CYAN);
+        drawCenteredText(graphics, "Edytuj pozycję HUD", editorBtnX + editorBtnW / 2, editorBtnY + 8, TEXT_PRIMARY);
+
+        // Content header
+        int contentX = wx + SIDEBAR_WIDTH + 12;
+        int contentW = ww - SIDEBAR_WIDTH - 24;
+        graphics.text(this.font, activeTab.title, contentX, wy + 13, TEXT_PRIMARY, true);
+        graphics.fill(wx + SIDEBAR_WIDTH + 1, wy + HEADER_HEIGHT, wx + ww - 1, wy + HEADER_HEIGHT + 1, BORDER_SUBTLE);
+
+        // Close [X] button
+        int closeX = wx + ww - 24;
+        int closeY = wy + 9;
+        boolean closeHovered = isInRect(mouseX, mouseY, closeX, closeY, 16, 16);
+        graphics.fill(closeX, closeY, closeX + 16, closeY + 16, closeHovered ? DANGER_RED : 0xFF1E2536);
+        drawCenteredText(graphics, "x", closeX + 8, closeY + 4, TEXT_PRIMARY);
+
+        // Scrollable content area
+        int listTop = wy + HEADER_HEIGHT + 8;
+        int listBottom = wy + wh - 10;
+        int listHeight = listBottom - listTop;
+
+        int totalContentHeight = 0;
+        for (OptionEntry entry : currentEntries) {
+            totalContentHeight += entry.height() + 6;
+        }
+        maxScroll = Math.max(0, totalContentHeight - listHeight);
+        scrollOffset = Math.max(0.0, Math.min(maxScroll, scrollOffset));
+
+        graphics.enableScissor(contentX - 2, listTop, wx + ww - 6, listBottom);
+        int drawY = listTop - (int) scrollOffset;
+        for (OptionEntry entry : currentEntries) {
+            int h = entry.height();
+            if (drawY + h >= listTop && drawY <= listBottom) {
+                entry.render(graphics, this.font, contentX, drawY, contentW, mouseX, mouseY);
+            }
+            drawY += h + 6;
+        }
+        graphics.disableScissor();
+
+        // Scrollbar indicator if needed
+        if (maxScroll > 0) {
+            int trackX = wx + ww - 6;
+            int thumbH = Math.max(20, (int) ((listHeight / (double) totalContentHeight) * listHeight));
+            int thumbY = listTop + (int) ((scrollOffset / maxScroll) * (listHeight - thumbH));
+            graphics.fill(trackX, listTop, trackX + 2, listBottom, 0x33FFFFFF);
+            graphics.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, ACCENT_CYAN);
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) {
+            return super.mouseClicked(event, doubleClick);
+        }
+
+        double mx = event.x();
+        double my = event.y();
+        int wx = winX();
+        int wy = winY();
+        int ww = winW();
+        int wh = winH();
+
+        // Close button
+        if (isInRect(mx, my, wx + ww - 24, wy + 9, 16, 16)) {
+            onClose();
+            return true;
+        }
+
+        // HUD Editor button
+        if (isInRect(mx, my, wx + 10, wy + wh - 34, SIDEBAR_WIDTH - 20, 24)) {
+            config.save();
+            MiningHudOverlay.invalidateCache();
+            Minecraft.getInstance().gui.setScreen(new HudEditorScreen(this));
+            return true;
+        }
+
+        // Sidebar tabs
+        int tabY = wy + 48;
+        for (Tab tab : Tab.values()) {
+            if (isInRect(mx, my, wx + 8, tabY, SIDEBAR_WIDTH - 16, 26)) {
+                if (activeTab != tab) {
+                    activeTab = tab;
+                    rebuildTabEntries();
+                }
+                return true;
+            }
+            tabY += 32;
+        }
+
+        // Content entries
+        int contentX = wx + SIDEBAR_WIDTH + 12;
+        int contentW = ww - SIDEBAR_WIDTH - 24;
+        int listTop = wy + HEADER_HEIGHT + 8;
+        int listBottom = wy + wh - 10;
+
+        if (my >= listTop && my <= listBottom && mx >= contentX && mx <= contentX + contentW) {
+            int drawY = listTop - (int) scrollOffset;
+            for (OptionEntry entry : currentEntries) {
+                int h = entry.height();
+                if (my >= drawY && my <= drawY + h) {
+                    if (entry instanceof SliderEntry slider) {
+                        activeSlider = slider;
+                    }
+                    if (entry.mouseClicked(contentX, drawY, contentW, mx, my)) {
+                        return true;
+                    }
+                }
+                drawY += h + 6;
+            }
+        }
+
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (activeSlider != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            int contentX = winX() + SIDEBAR_WIDTH + 12;
+            int contentW = winW() - SIDEBAR_WIDTH - 24;
+            activeSlider.updateFromMouse(contentX, contentW, event.x());
+            return true;
+        }
+        return super.mouseDragged(event, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && activeSlider != null) {
+            activeSlider = null;
+            config.save();
+            MiningHudOverlay.invalidateCache();
+            return true;
+        }
+        return super.mouseReleased(event);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (maxScroll > 0) {
+            scrollOffset = Math.max(0.0, Math.min(maxScroll, scrollOffset - verticalAmount * 18.0));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (event.key() == InputConstants.KEY_ESCAPE) {
+            onClose();
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+
+    @Override
+    public void onClose() {
+        config.save();
+        MiningHudOverlay.invalidateCache();
+        Minecraft.getInstance().gui.setScreen(parent);
+    }
+
+    private void drawCenteredText(GuiGraphicsExtractor graphics, String text, int centerX, int y, int color) {
+        int textW = this.font.width(text);
+        graphics.text(this.font, text, centerX - textW / 2, y, color, false);
+    }
+
+    private static boolean isInRect(double mx, double my, int x, int y, int w, int h) {
+        return mx >= x && mx <= x + w && my >= y && my <= y + h;
+    }
+
+    private static void drawOutline(GuiGraphicsExtractor graphics, int x1, int y1, int x2, int y2, int color) {
+        graphics.fill(x1, y1, x2, y1 + 1, color);
+        graphics.fill(x1, y2 - 1, x2, y2, color);
+        graphics.fill(x1, y1, x1 + 1, y2, color);
+        graphics.fill(x2 - 1, y1, x2, y2, color);
+    }
+
+    private enum Tab {
+        GENERAL("Ogólne & HUD", "Wygląd i pozycja nakładki HUD"),
+        SKYBLOCK("Hypixel SkyBlock", "Detekcja kopania i filtr AFK"),
+        STATS("Statystyki & Reset", "Podgląd na żywo i zerowanie liczników");
+
+        final String label;
+        final String title;
+
+        Tab(String label, String title) {
+            this.label = label;
+            this.title = title;
+        }
+    }
+
+    private interface OptionEntry {
+        int height();
+
+        void render(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int x, int y, int width, int mouseX, int mouseY);
+
+        boolean mouseClicked(int x, int y, int width, double mx, double my);
+    }
+
+    private interface SliderEntry extends OptionEntry {
+        void updateFromMouse(int x, int width, double mx);
+    }
+
+    private final class ToggleEntry implements OptionEntry {
+        private final String name;
+        private final String description;
+        private final Supplier<Boolean> getter;
+        private final Consumer<Boolean> setter;
+
+        ToggleEntry(String name, String description, Supplier<Boolean> getter, Consumer<Boolean> setter) {
+            this.name = name;
+            this.description = description;
+            this.getter = getter;
+            this.setter = setter;
+        }
+
+        @Override
+        public int height() {
+            return 38;
+        }
+
+        @Override
+        public void render(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int x, int y, int width, int mouseX, int mouseY) {
+            boolean hovered = isInRect(mouseX, mouseY, x, y, width, height());
+            graphics.fill(x, y, x + width, y + height(), hovered ? BG_CARD_HOVER : BG_CARD);
+            drawOutline(graphics, x, y, x + width, y + height(), BORDER_SUBTLE);
+
+            graphics.text(font, name, x + 10, y + 7, TEXT_PRIMARY, false);
+            String desc = shorten(font, description, width - 64);
+            graphics.text(font, desc, x + 10, y + 20, TEXT_MUTED, false);
+
+            boolean enabled = getter.get();
+            int pillW = 34;
+            int pillH = 16;
+            int pillX = x + width - pillW - 10;
+            int pillY = y + (height() - pillH) / 2;
+
+            graphics.fill(pillX, pillY, pillX + pillW, pillY + pillH, enabled ? TOGGLE_ON : TOGGLE_OFF);
+            drawOutline(graphics, pillX, pillY, pillX + pillW, pillY + pillH, enabled ? 0xFF4ADE80 : 0xFF475569);
+
+            int knobX = enabled ? (pillX + pillW - 13) : (pillX + 3);
+            graphics.fill(knobX, pillY + 3, knobX + 10, pillY + pillH - 3, TEXT_PRIMARY);
+        }
+
+        @Override
+        public boolean mouseClicked(int x, int y, int width, double mx, double my) {
+            setter.accept(!getter.get());
+            config.save();
+            return true;
+        }
+    }
+
+    private final class IntSliderEntry implements SliderEntry {
+        private final String name;
+        private final String description;
+        private final int min;
+        private final int max;
+        private final Supplier<Integer> getter;
+        private final Consumer<Integer> setter;
+        private final java.util.function.Function<Integer, String> formatter;
+
+        IntSliderEntry(
+                String name,
+                String description,
+                int min,
+                int max,
+                Supplier<Integer> getter,
+                Consumer<Integer> setter,
+                java.util.function.Function<Integer, String> formatter
+        ) {
+            this.name = name;
+            this.description = description;
+            this.min = min;
+            this.max = max;
+            this.getter = getter;
+            this.setter = setter;
+            this.formatter = formatter;
+        }
+
+        @Override
+        public int height() {
+            return 46;
+        }
+
+        @Override
+        public void render(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int x, int y, int width, int mouseX, int mouseY) {
+            boolean hovered = isInRect(mouseX, mouseY, x, y, width, height());
+            graphics.fill(x, y, x + width, y + height(), hovered ? BG_CARD_HOVER : BG_CARD);
+            drawOutline(graphics, x, y, x + width, y + height(), BORDER_SUBTLE);
+
+            int val = getter.get();
+            String valStr = formatter.apply(val);
+            graphics.text(font, name, x + 10, y + 6, TEXT_PRIMARY, false);
+            graphics.text(font, valStr, x + width - font.width(valStr) - 10, y + 6, ACCENT_CYAN, false);
+            graphics.text(font, shorten(font, description, width - 20), x + 10, y + 18, TEXT_MUTED, false);
+
+            int trackX = x + 10;
+            int trackW = width - 20;
+            int trackY = y + 33;
+            graphics.fill(trackX, trackY, trackX + trackW, trackY + 4, 0xFF283247);
+
+            double ratio = Math.max(0.0, Math.min(1.0, (val - min) / (double) (max - min)));
+            int fillW = (int) Math.round(trackW * ratio);
+            if (fillW > 0) {
+                graphics.fillGradient(trackX, trackY, trackX + fillW, trackY + 4, ACCENT_CYAN, ACCENT_PURPLE);
+            }
+            int knobX = trackX + Math.max(0, Math.min(trackW - 6, fillW - 3));
+            graphics.fill(knobX, trackY - 2, knobX + 6, trackY + 6, TEXT_PRIMARY);
+        }
+
+        @Override
+        public boolean mouseClicked(int x, int y, int width, double mx, double my) {
+            updateFromMouse(x, width, mx);
+            return true;
+        }
+
+        @Override
+        public void updateFromMouse(int x, int width, double mx) {
+            int trackX = x + 10;
+            int trackW = width - 20;
+            double ratio = Math.max(0.0, Math.min(1.0, (mx - trackX) / trackW));
+            int value = (int) Math.round(min + ratio * (max - min));
+            setter.accept(value);
+        }
+    }
+
+    private final class FloatSliderEntry implements SliderEntry {
+        private final String name;
+        private final String description;
+        private final float min;
+        private final float max;
+        private final float step;
+        private final Supplier<Float> getter;
+        private final Consumer<Float> setter;
+        private final java.util.function.Function<Float, String> formatter;
+
+        FloatSliderEntry(
+                String name,
+                String description,
+                float min,
+                float max,
+                float step,
+                Supplier<Float> getter,
+                Consumer<Float> setter,
+                java.util.function.Function<Float, String> formatter
+        ) {
+            this.name = name;
+            this.description = description;
+            this.min = min;
+            this.max = max;
+            this.step = step;
+            this.getter = getter;
+            this.setter = setter;
+            this.formatter = formatter;
+        }
+
+        @Override
+        public int height() {
+            return 46;
+        }
+
+        @Override
+        public void render(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int x, int y, int width, int mouseX, int mouseY) {
+            boolean hovered = isInRect(mouseX, mouseY, x, y, width, height());
+            graphics.fill(x, y, x + width, y + height(), hovered ? BG_CARD_HOVER : BG_CARD);
+            drawOutline(graphics, x, y, x + width, y + height(), BORDER_SUBTLE);
+
+            float val = getter.get();
+            String valStr = formatter.apply(val);
+            graphics.text(font, name, x + 10, y + 6, TEXT_PRIMARY, false);
+            graphics.text(font, valStr, x + width - font.width(valStr) - 10, y + 6, ACCENT_CYAN, false);
+            graphics.text(font, shorten(font, description, width - 20), x + 10, y + 18, TEXT_MUTED, false);
+
+            int trackX = x + 10;
+            int trackW = width - 20;
+            int trackY = y + 33;
+            graphics.fill(trackX, trackY, trackX + trackW, trackY + 4, 0xFF283247);
+
+            double ratio = Math.max(0.0, Math.min(1.0, (val - min) / (double) (max - min)));
+            int fillW = (int) Math.round(trackW * ratio);
+            if (fillW > 0) {
+                graphics.fillGradient(trackX, trackY, trackX + fillW, trackY + 4, ACCENT_CYAN, ACCENT_PURPLE);
+            }
+            int knobX = trackX + Math.max(0, Math.min(trackW - 6, fillW - 3));
+            graphics.fill(knobX, trackY - 2, knobX + 6, trackY + 6, TEXT_PRIMARY);
+        }
+
+        @Override
+        public boolean mouseClicked(int x, int y, int width, double mx, double my) {
+            updateFromMouse(x, width, mx);
+            return true;
+        }
+
+        @Override
+        public void updateFromMouse(int x, int width, double mx) {
+            int trackX = x + 10;
+            int trackW = width - 20;
+            double ratio = Math.max(0.0, Math.min(1.0, (mx - trackX) / trackW));
+            float raw = (float) (min + ratio * (max - min));
+            float stepped = Math.round(raw / step) * step;
+            setter.accept(Math.max(min, Math.min(max, stepped)));
+        }
+    }
+
+    private final class ButtonEntry implements OptionEntry {
+        private final String name;
+        private final String description;
+        private final Supplier<String> buttonLabel;
+        private final Supplier<Boolean> isDanger;
+        private final Runnable action;
+
+        ButtonEntry(
+                String name,
+                String description,
+                Supplier<String> buttonLabel,
+                Supplier<Boolean> isDanger,
+                Runnable action
+        ) {
+            this.name = name;
+            this.description = description;
+            this.buttonLabel = buttonLabel;
+            this.isDanger = isDanger;
+            this.action = action;
+        }
+
+        @Override
+        public int height() {
+            return 40;
+        }
+
+        @Override
+        public void render(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int x, int y, int width, int mouseX, int mouseY) {
+            boolean danger = isDanger.get();
+            graphics.fill(x, y, x + width, y + height(), BG_CARD);
+            drawOutline(graphics, x, y, x + width, y + height(), danger ? DANGER_RED : BORDER_SUBTLE);
+
+            graphics.text(font, name, x + 10, y + 7, danger ? 0xFFFCA5A5 : TEXT_PRIMARY, false);
+            graphics.text(font, shorten(font, description, width - 125), x + 10, y + 21, TEXT_MUTED, false);
+
+            String label = buttonLabel.get();
+            int btnW = Math.max(96, font.width(label) + 16);
+            int btnH = 22;
+            int btnX = x + width - btnW - 10;
+            int btnY = y + (height() - btnH) / 2;
+            boolean btnHover = isInRect(mouseX, mouseY, btnX, btnY, btnW, btnH);
+
+            int bg = danger
+                    ? (btnHover ? DANGER_RED : DANGER_RED_DARK)
+                    : (btnHover ? 0xFF283550 : 0xFF1E273B);
+            graphics.fill(btnX, btnY, btnX + btnW, btnY + btnH, bg);
+            drawOutline(graphics, btnX, btnY, btnX + btnW, btnY + btnH, danger ? DANGER_RED : ACCENT_CYAN);
+            drawCenteredText(graphics, label, btnX + btnW / 2, btnY + 7, TEXT_PRIMARY);
+        }
+
+        @Override
+        public boolean mouseClicked(int x, int y, int width, double mx, double my) {
+            action.run();
+            return true;
+        }
+    }
+
+    private static final class StatsOverviewEntry implements OptionEntry {
+        private final MiningTrackerManager manager;
+        private final MiningTrackerConfig config;
+
+        StatsOverviewEntry(MiningTrackerManager manager, MiningTrackerConfig config) {
+            this.manager = manager;
+            this.config = config;
+        }
+
+        @Override
+        public int height() {
+            return 72;
+        }
+
+        @Override
+        public void render(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int x, int y, int width, int mouseX, int mouseY) {
+            MiningTrackerManager.Snapshot snap = manager.getSnapshot();
+            int halfW = (width - 6) / 2;
+
+            drawStatCard(graphics, font, x, y, halfW, 33, "Sesja",
+                    MiningHudOverlay.formatCount(snap.sessionBlocksMined(), config.isCompactNumbers()), TEXT_PRIMARY);
+            drawStatCard(graphics, font, x + halfW + 6, y, width - halfW - 6, 33, "Tempo BPH",
+                    snap.warmupComplete() ? "~" + MiningHudOverlay.formatBph(snap.bph()) : "Obliczanie...", 0xFF4ADE80);
+
+            long activeSec = snap.activeMiningTimeMs() / 1_000L;
+            String activeTime = String.format(Locale.ROOT, "%dm %02ds", activeSec / 60L, activeSec % 60L);
+            drawStatCard(graphics, font, x, y + 39, halfW, 33, "Aktywny czas", activeTime, ACCENT_CYAN);
+            drawStatCard(graphics, font, x + halfW + 6, y + 39, width - halfW - 6, 33, "Łącznie",
+                    MiningHudOverlay.formatCount(snap.totalBlocksMined(), config.isCompactNumbers()), 0xFFFBBF24);
+        }
+
+        private void drawStatCard(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int x, int y, int w, int h, String label, String value, int valueColor) {
+            graphics.fill(x, y, x + w, y + h, BG_CARD);
+            drawOutline(graphics, x, y, x + w, y + h, BORDER_SUBTLE);
+            graphics.text(font, label, x + 8, y + 5, TEXT_MUTED, false);
+            graphics.text(font, value, x + 8, y + 18, valueColor, true);
+        }
+
+        @Override
+        public boolean mouseClicked(int x, int y, int width, double mx, double my) {
+            return false;
+        }
+    }
+
+    private static String shorten(net.minecraft.client.gui.Font font, String text, int maxWidth) {
+        if (maxWidth <= 20 || font.width(text) <= maxWidth) {
+            return text;
+        }
+        String suffix = "...";
+        int end = text.length();
+        while (end > 0 && font.width(text.substring(0, end) + suffix) > maxWidth) {
+            end--;
+        }
+        return text.substring(0, end) + suffix;
+    }
+}

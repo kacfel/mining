@@ -3,12 +3,12 @@
 	"id": "miningtracker",
 	"version": "${version}",
 	"name": "Mining Tracker",
-	"description": "Client-side mining statistics HUD with AFK-aware Blocks Per Hour (BPH) prediction, atomic JSON persistence, and YACL configuration.",
+	"description": "Client-side mining statistics HUD with Hypixel SkyBlock custom mining support, AFK-aware BPH prediction, atomic JSON persistence, and modern GUI.",
 	"authors": [
 		"MiningTracker"
 	],
 	"contact": {
-		"sources": "https://github.com/example/miningtracker"
+		"sources": "https://github.com/kacfel/mining"
 	},
 	"license": "MIT",
 	"environment": "client",
@@ -27,8 +27,7 @@
 		"fabricloader": ">=0.20.1",
 		"minecraft": "~26.2",
 		"java": ">=25",
-		"fabric-api": ">=0.161.1",
-		"yet_another_config_lib_v3": ">=3.9.5"
+		"fabric-api": ">=0.161.1"
 	},
 	"suggests": {
 		"modmenu": ">=20.0.4"

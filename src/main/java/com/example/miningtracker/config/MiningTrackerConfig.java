@@ -38,8 +38,11 @@ public final class MiningTrackerConfig {
     private float hudScale = 1.0f;
     private boolean textShadow = true;
     private boolean drawBackground = true;
+    private boolean compactNumbers = false;
     private int idleThresholdMs = 5_000;
     private boolean requireMiningTool = false;
+    private boolean hypixelMode = true;
+    private boolean countMiningSpread = true;
 
     private MiningTrackerConfig() {
     }
@@ -148,6 +151,14 @@ public final class MiningTrackerConfig {
         this.drawBackground = drawBackground;
     }
 
+    public synchronized boolean isCompactNumbers() {
+        return compactNumbers;
+    }
+
+    public synchronized void setCompactNumbers(boolean compactNumbers) {
+        this.compactNumbers = compactNumbers;
+    }
+
     public synchronized int getIdleThresholdMs() {
         return idleThresholdMs;
     }
@@ -162,5 +173,21 @@ public final class MiningTrackerConfig {
 
     public synchronized void setRequireMiningTool(boolean requireMiningTool) {
         this.requireMiningTool = requireMiningTool;
+    }
+
+    public synchronized boolean isHypixelMode() {
+        return hypixelMode;
+    }
+
+    public synchronized void setHypixelMode(boolean hypixelMode) {
+        this.hypixelMode = hypixelMode;
+    }
+
+    public synchronized boolean isCountMiningSpread() {
+        return countMiningSpread;
+    }
+
+    public synchronized void setCountMiningSpread(boolean countMiningSpread) {
+        this.countMiningSpread = countMiningSpread;
     }
 }

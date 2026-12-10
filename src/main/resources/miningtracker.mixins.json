@@ -4,6 +4,7 @@
 	"package": "com.example.miningtracker.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"ClientPacketListenerMixin",
 		"MultiPlayerGameModeMixin"
 	],
 	"injectors": {

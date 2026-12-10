@@ -4,6 +4,7 @@ import com.example.miningtracker.tracking.MiningTrackerManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,8 +15,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Intercepts local block destruction in {@link MultiPlayerGameMode#destroyBlock(BlockPos)}
- * so regenerating ores on RPG/SkyBlock servers are counted immediately upon local break.
+ * Tracks active mining targets and intercepts local block destruction in {@link MultiPlayerGameMode}.
  */
 @Mixin(MultiPlayerGameMode.class)
 public abstract class MultiPlayerGameModeMixin {
@@ -25,6 +25,16 @@ public abstract class MultiPlayerGameModeMixin {
 
     @Unique
     private BlockState miningtracker$pendingBreakState;
+
+    @Inject(method = "startDestroyBlock", at = @At("HEAD"))
+    private void miningtracker$onStartDestroyBlock(BlockPos pos, Direction direction, CallbackInfoReturnable<Boolean> cir) {
+        MiningTrackerManager.getInstance().recordMiningAttempt(pos);
+    }
+
+    @Inject(method = "continueDestroyBlock", at = @At("HEAD"))
+    private void miningtracker$onContinueDestroyBlock(BlockPos pos, Direction direction, CallbackInfoReturnable<Boolean> cir) {
+        MiningTrackerManager.getInstance().recordMiningAttempt(pos);
+    }
 
     @Inject(method = "destroyBlock", at = @At("HEAD"))
     private void miningtracker$captureBlockState(BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
@@ -39,7 +49,7 @@ public abstract class MultiPlayerGameModeMixin {
         this.miningtracker$pendingBreakState = null;
 
         if (cir.getReturnValueZ() && brokenState != null && this.minecraft.player != null) {
-            MiningTrackerManager.getInstance().onBlockBroken(this.minecraft.player, brokenState);
+            MiningTrackerManager.getInstance().onLocalBlockBroken(this.minecraft.player, pos, brokenState);
         }
     }
 }
