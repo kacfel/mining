@@ -33,9 +33,10 @@ public final class MiningHudOverlay implements HudElement {
     private static final int COLOR_SPREAD = 0xFF38BDF8;
     private static final int COLOR_POWDER = 0xFF2DD4BF;
     private static final int COLOR_FUEL_OK = 0xFF86EFAC;
-    private static final int COLOR_FUEL_LOW = 0xFFF87171;
+    private static final int COLOR_ALERT_RED = 0xFFF87171;
     private static final int COLOR_ABILITY = 0xFFA78BFA;
     private static final int COLOR_THERMAL = 0xFF60A5FA;
+    private static final int COLOR_GOLD = 0xFFFDE047;
     private static final long REFRESH_INTERVAL_MS = 1_000L;
 
     private static volatile boolean cacheInvalidated = true;
@@ -48,6 +49,7 @@ public final class MiningHudOverlay implements HudElement {
     private int cachedMaxWidth = 80;
     private long lastManagerRevision = -1L;
     private long lastSkyblockRevision = -1L;
+    private boolean lastHoldingTool = false;
     private long lastRebuildTimestampMs = 0L;
 
     public MiningHudOverlay(MiningTrackerConfig config, MiningTrackerManager manager, SkyblockMiningStats skyblockStats) {
@@ -75,26 +77,27 @@ public final class MiningHudOverlay implements HudElement {
             return;
         }
 
-        renderAt(graphics, client.font, config.getHudX(), config.getHudY(), config.getHudScale());
+        boolean holdingTool = MiningTrackerManager.isMiningTool(client.player.getMainHandItem());
+        renderAt(graphics, client.font, config.getHudX(), config.getHudY(), config.getHudScale(), holdingTool);
     }
 
     public void renderEditorPreview(GuiGraphicsExtractor graphics, Font font, int x, int y, float scale) {
-        renderAt(graphics, font, x, y, scale);
+        renderAt(graphics, font, x, y, scale, true);
     }
 
     public int getUnscaledBoxWidth(Font font) {
-        refreshCacheIfNeeded(font);
+        refreshCacheIfNeeded(font, true);
         return Math.max(80, cachedMaxWidth) + (PADDING_X * 2) + 2;
     }
 
     public int getUnscaledBoxHeight(Font font) {
-        refreshCacheIfNeeded(font);
+        refreshCacheIfNeeded(font, true);
         int lines = Math.max(1, cachedLines.size());
         return (font.lineHeight * lines) + (LINE_SPACING * Math.max(0, lines - 1)) + (PADDING_Y * 2);
     }
 
-    private void renderAt(GuiGraphicsExtractor graphics, Font font, int x, int y, float scale) {
-        refreshCacheIfNeeded(font);
+    private void renderAt(GuiGraphicsExtractor graphics, Font font, int x, int y, float scale, boolean holdingTool) {
+        refreshCacheIfNeeded(font, holdingTool);
         if (cachedLines.isEmpty()) {
             return;
         }
@@ -126,7 +129,7 @@ public final class MiningHudOverlay implements HudElement {
         pose.popMatrix();
     }
 
-    private void refreshCacheIfNeeded(Font font) {
+    private void refreshCacheIfNeeded(Font font, boolean holdingTool) {
         long now = System.currentTimeMillis();
         long currentManagerRev = manager.getRevision();
         long currentSkyblockRev = skyblockStats.getRevision();
@@ -134,6 +137,7 @@ public final class MiningHudOverlay implements HudElement {
         if (!cacheInvalidated
                 && currentManagerRev == lastManagerRevision
                 && currentSkyblockRev == lastSkyblockRevision
+                && holdingTool == lastHoldingTool
                 && (now - lastRebuildTimestampMs) < REFRESH_INTERVAL_MS) {
             return;
         }
@@ -144,6 +148,12 @@ public final class MiningHudOverlay implements HudElement {
         MiningTrackerManager.Snapshot mining = manager.getSnapshot();
         SkyblockMiningStats.Snapshot sb = skyblockStats.getSnapshot();
         boolean compact = config.isCompactNumbers();
+        boolean compactStyle = config.isCompactHudStyle();
+
+        if (config.isShowLobbyEvents() && !sb.lobbyEvent().isEmpty()) {
+            int evtColor = sb.doublePowderActive() ? 0xFFFDE047 : ACCENT_COLOR;
+            addLine("EVENT: " + sb.lobbyEvent().toUpperCase(Locale.ROOT), evtColor);
+        }
 
         if (config.isShowSession()) {
             addLine("Sesja: " + formatCount(mining.sessionBlocksMined(), compact), COLOR_SESSION);
@@ -159,99 +169,140 @@ public final class MiningHudOverlay implements HudElement {
             addLine("Łącznie: " + formatCount(mining.totalBlocksMined(), compact), COLOR_TOTAL);
         }
 
-        if (config.isShowMiningSpeed() && sb.miningSpeed() >= 0) {
-            addLine("Speed: ⸕" + formatStat(sb.miningSpeed(), false), COLOR_SPEED);
-        }
-        if (config.isShowMiningFortune() && sb.miningFortune() >= 0) {
-            addLine("Fortune: ☘" + formatStat(sb.miningFortune(), false), COLOR_FORTUNE);
-        }
-        if (config.isShowPristine() && sb.pristine() >= 0) {
-            addLine("Pristine: ✧" + formatStat(sb.pristine(), true), COLOR_PRISTINE);
-        }
-
-        if (config.isShowSubFortunes() && sb.hasAnySubFortune()) {
-            StringBuilder sub = new StringBuilder();
-            appendTagged(sub, "Ore", sb.oreFortune());
-            appendTagged(sub, "Gem", sb.gemstoneFortune());
-            appendTagged(sub, "Blk", sb.blockFortune());
-            appendTagged(sub, "Met", sb.dwarvenMetalFortune());
-            if (!sub.isEmpty()) {
-                addLine("Sub-F: " + sub, COLOR_FORTUNE);
-            }
-        }
-
-        if (config.isShowSpread() && sb.hasAnySpread()) {
-            StringBuilder spr = new StringBuilder();
-            if (sb.miningSpread() >= 0) {
-                spr.append("Spread: ▚").append(formatStat(sb.miningSpread(), false));
-            }
-            if (sb.gemstoneSpread() >= 0) {
-                if (!spr.isEmpty()) spr.append(" | ");
-                spr.append("GemSp: ▚").append(formatStat(sb.gemstoneSpread(), false));
-            }
-            if (!spr.isEmpty()) {
-                addLine(spr.toString(), COLOR_SPREAD);
-            }
-        }
-
-        if (config.isShowDrillInfo() && sb.hasDrillInfo()) {
-            StringBuilder drill = new StringBuilder();
-            int fuelColor = COLOR_FUEL_OK;
-            if (sb.fuelCurrent() >= 0 && sb.fuelMax() > 0) {
-                double ratio = sb.fuelCurrent() / (double) sb.fuelMax();
-                if (ratio < 0.15) {
-                    fuelColor = COLOR_FUEL_LOW;
+        boolean showSkyblockStats = !config.isShowStatsOnlyWithTool() || holdingTool;
+        if (showSkyblockStats) {
+            if (compactStyle) {
+                buildCompactPrimaryStats(sb);
+            } else {
+                if (config.isShowMiningSpeed() && sb.miningSpeed() >= 0) {
+                    addLine("Speed: ⸕" + formatStat(sb.miningSpeed(), false), COLOR_SPEED);
                 }
-                drill.append("Paliwo: ")
-                        .append(formatCount(sb.fuelCurrent(), true))
-                        .append("/")
-                        .append(formatCount(sb.fuelMax(), true));
-            }
-            if (sb.breakingPower() > 0) {
-                if (!drill.isEmpty()) drill.append(" | ");
-                drill.append("BP ").append(sb.breakingPower());
-            }
-            if (!drill.isEmpty()) {
-                addLine(drill.toString(), fuelColor);
-            }
-        }
-
-        if (config.isShowSackGemstones()) {
-            if (mining.sackGemstonesRough() >= 0L) {
-                String sackText = "Sack Gemy: " + formatCount(mining.sackGemstonesRough(), true);
-                if (mining.sessionSackGemstonesGained() > 0L) {
-                    sackText += " (+" + formatCount(mining.sessionSackGemstonesGained(), true) + ")";
+                if (config.isShowMiningFortune() && sb.miningFortune() >= 0) {
+                    addLine("Fortune: ☘" + formatStat(sb.miningFortune(), false), COLOR_FORTUNE);
                 }
-                addLine(sackText, 0xFFF472B6);
-            } else if (config.isHypixelMode()) {
-                addLine("Sack Gemy: Otwórz /sacks", 0xFF94A3B8);
+                if (config.isShowPristine() && sb.pristine() >= 0) {
+                    addLine("Pristine: ✧" + formatStat(sb.pristine(), true), COLOR_PRISTINE);
+                }
             }
-        }
 
-        if (config.isShowAbility()) {
-            if (!sb.abilityName().isEmpty()) {
-                String status = sb.abilityStatus().isEmpty() ? "" : " (" + sb.abilityStatus() + ")";
-                addLine("Zdolność: " + sb.abilityName() + status, COLOR_ABILITY);
-            } else if (config.isHypixelMode()) {
-                addLine("Zdolność: CD " + formatStat(sb.effectiveCooldownSec(), true) + "s", COLOR_ABILITY);
+            if (config.isShowSubFortunes() && sb.hasAnySubFortune()) {
+                StringBuilder sub = new StringBuilder();
+                appendTagged(sub, "Ore", sb.oreFortune());
+                appendTagged(sub, "Gem", sb.gemstoneFortune());
+                appendTagged(sub, "Blk", sb.blockFortune());
+                appendTagged(sub, "Met", sb.dwarvenMetalFortune());
+                if (!sub.isEmpty()) {
+                    addLine("Sub-F: " + sub, COLOR_FORTUNE);
+                }
             }
-        }
 
-        if (config.isShowPowders() && sb.hasAnyPowder()) {
-            StringBuilder pow = new StringBuilder();
-            appendPowder(pow, "M", sb.mithrilPowder(), sb.mithrilGained());
-            appendPowder(pow, "G", sb.gemstonePowder(), sb.gemstoneGained());
-            appendPowder(pow, "Gl", sb.glacitePowder(), sb.glaciteGained());
-            if (!pow.isEmpty()) {
-                addLine("Powder: " + pow, COLOR_POWDER);
+            if (config.isShowSpread() && sb.hasAnySpread()) {
+                StringBuilder spr = new StringBuilder();
+                if (sb.miningSpread() >= 0) {
+                    spr.append("Spread: ▚").append(formatStat(sb.miningSpread(), false));
+                }
+                if (sb.gemstoneSpread() >= 0) {
+                    if (!spr.isEmpty()) spr.append(" | ");
+                    spr.append("GemSp: ▚").append(formatStat(sb.gemstoneSpread(), false));
+                }
+                if (!spr.isEmpty()) {
+                    addLine(spr.toString(), COLOR_SPREAD);
+                }
             }
-        }
 
-        if (config.isShowHeatCold()) {
-            if (!Double.isNaN(sb.cold())) {
-                addLine("Cold: " + formatStat(sb.cold(), false) + "❄", COLOR_THERMAL);
-            } else if (!Double.isNaN(sb.heat()) && sb.heat() > 0) {
-                addLine("Heat: " + formatStat(sb.heat(), false) + "♨", 0xFFF97316);
+            if (config.isShowDrillInfo() && sb.hasDrillInfo()) {
+                StringBuilder drill = new StringBuilder();
+                int fuelColor = COLOR_FUEL_OK;
+                if (sb.fuelCurrent() >= 0 && sb.fuelMax() > 0) {
+                    double pct = (sb.fuelCurrent() * 100.0) / sb.fuelMax();
+                    if (pct <= config.getLowFuelThresholdPct()) {
+                        fuelColor = COLOR_ALERT_RED;
+                    }
+                    drill.append("Paliwo: ")
+                            .append(formatCount(sb.fuelCurrent(), true))
+                            .append("/")
+                            .append(formatCount(sb.fuelMax(), true));
+                    if (pct <= config.getLowFuelThresholdPct()) {
+                        drill.append(" (!)");
+                    }
+                }
+                if (sb.breakingPower() > 0) {
+                    if (!drill.isEmpty()) drill.append(" | ");
+                    drill.append("BP ").append(sb.breakingPower());
+                }
+                if (!drill.isEmpty()) {
+                    addLine(drill.toString(), fuelColor);
+                }
+            }
+
+            if (config.isShowSackGemstones()) {
+                if (mining.sackGemstonesRough() >= 0L) {
+                    String sackText = "Sack Gemy: " + formatCount(mining.sackGemstonesRough(), true);
+                    if (mining.sessionSackGemstonesGained() > 0L) {
+                        sackText += " (+" + formatCount(mining.sessionSackGemstonesGained(), true) + ")";
+                    }
+                    addLine(sackText, 0xFFF472B6);
+                } else if (config.isHypixelMode()) {
+                    addLine("Sack Gemy: Otwórz /sacks", 0xFF94A3B8);
+                }
+            }
+
+            if (config.isShowPristineCoins() && config.isTrackPristineAndCoins()
+                    && (sb.sessionPristineProcs() > 0L || mining.sessionSackGemstonesGained() > 0L)) {
+                double estimatedCoins = computeSessionCoins(mining, sb, config.getFlawedGemstonePrice());
+                String line = "Zysk: " + formatCount(Math.round(estimatedCoins), true) + "c";
+                if (mining.warmupComplete() && mining.activeMiningTimeMs() > 0L) {
+                    double coinsPerHour = (estimatedCoins / (double) mining.activeMiningTimeMs()) * 3_600_000.0;
+                    line += " (~" + formatCount(Math.round(coinsPerHour), true) + "/h)";
+                }
+                if (sb.sessionPristineProcs() > 0L) {
+                    line += " | ✧" + sb.sessionPristineProcs();
+                }
+                addLine(line, COLOR_GOLD);
+            }
+
+            if (config.isShowAbility()) {
+                if (!sb.abilityName().isEmpty()) {
+                    String status = sb.abilityStatus().isEmpty() ? "" : " (" + sb.abilityStatus() + ")";
+                    addLine("Zdolność: " + sb.abilityName() + status, COLOR_ABILITY);
+                } else if (config.isHypixelMode()) {
+                    addLine("Zdolność: CD " + formatStat(sb.effectiveCooldownSec(), true) + "s", COLOR_ABILITY);
+                }
+            }
+
+            if (config.isShowPowders() && sb.hasAnyPowder()) {
+                StringBuilder pow = new StringBuilder();
+                appendPowder(pow, "M", sb.mithrilPowder(), sb.mithrilGained(), mining);
+                appendPowder(pow, "G", sb.gemstonePowder(), sb.gemstoneGained(), mining);
+                appendPowder(pow, "Gl", sb.glacitePowder(), sb.glaciteGained(), mining);
+                if (!pow.isEmpty()) {
+                    addLine("Powder: " + pow, COLOR_POWDER);
+                }
+            }
+
+            if (config.isShowPowderChests() && config.isTrackPowderChests() && sb.sessionPowderChests() > 0L) {
+                String chestLine = "Skrzynki: " + sb.sessionPowderChests();
+                if (mining.warmupComplete() && mining.activeMiningTimeMs() > 0L) {
+                    double cph = (sb.sessionPowderChests() / (double) mining.activeMiningTimeMs()) * 3_600_000.0;
+                    chestLine += " (~" + Math.round(cph) + "/h)";
+                }
+                addLine(chestLine, 0xFFFDE047);
+            }
+
+            if (config.isShowCommissions() && !sb.activeCommissions().isEmpty()) {
+                int limit = Math.min(3, sb.activeCommissions().size());
+                for (int i = 0; i < limit; i++) {
+                    addLine("Zlec.: " + sb.activeCommissions().get(i), 0xFF93C5FD);
+                }
+            }
+
+            if (config.isShowHeatCold()) {
+                if (!Double.isNaN(sb.cold())) {
+                    int coldColor = Math.abs(sb.cold()) >= config.getHighColdThreshold() ? COLOR_ALERT_RED : COLOR_THERMAL;
+                    addLine("Cold: " + formatStat(sb.cold(), false) + "❄", coldColor);
+                } else if (!Double.isNaN(sb.heat()) && sb.heat() > 0) {
+                    addLine("Heat: " + formatStat(sb.heat(), false) + "♨", 0xFFF97316);
+                }
             }
         }
 
@@ -262,7 +313,36 @@ public final class MiningHudOverlay implements HudElement {
         cachedMaxWidth = maxW;
         lastManagerRevision = currentManagerRev;
         lastSkyblockRevision = currentSkyblockRev;
+        lastHoldingTool = holdingTool;
         lastRebuildTimestampMs = now;
+    }
+
+    private void buildCompactPrimaryStats(SkyblockMiningStats.Snapshot sb) {
+        StringBuilder line = new StringBuilder();
+        if (config.isShowMiningSpeed() && sb.miningSpeed() >= 0) {
+            line.append("⸕").append(formatStat(sb.miningSpeed(), false));
+        }
+        if (config.isShowMiningFortune() && sb.miningFortune() >= 0) {
+            if (!line.isEmpty()) line.append(" | ");
+            line.append("☘").append(formatStat(sb.miningFortune(), false));
+        }
+        if (config.isShowPristine() && sb.pristine() >= 0) {
+            if (!line.isEmpty()) line.append(" | ");
+            line.append("✧").append(formatStat(sb.pristine(), true));
+        }
+        if (!line.isEmpty()) {
+            addLine(line.toString(), COLOR_SPEED);
+        }
+    }
+
+    public static double computeSessionCoins(
+            MiningTrackerManager.Snapshot mining,
+            SkyblockMiningStats.Snapshot sb,
+            int flawedPrice
+    ) {
+        double fromPristine = sb.sessionPristineFlawedCount() * (double) flawedPrice;
+        double fromSacks = (mining.sessionSackGemstonesGained() / 80.0) * flawedPrice;
+        return Math.max(fromPristine, fromSacks);
     }
 
     private void addLine(String text, int color) {
@@ -275,12 +355,23 @@ public final class MiningHudOverlay implements HudElement {
         sb.append(label).append(": ").append(formatStat(value, false));
     }
 
-    private static void appendPowder(StringBuilder sb, String label, long total, long gained) {
+    private static void appendPowder(
+            StringBuilder sb,
+            String label,
+            long total,
+            long gained,
+            MiningTrackerManager.Snapshot mining
+    ) {
         if (total < 0) return;
         if (!sb.isEmpty()) sb.append(" | ");
         sb.append(label).append(": ").append(formatCount(total, true));
         if (gained > 0) {
-            sb.append(" (+").append(formatCount(gained, true)).append(")");
+            sb.append(" (+").append(formatCount(gained, true));
+            if (mining.warmupComplete() && mining.activeMiningTimeMs() > 0L) {
+                long perHour = Math.round((gained / (double) mining.activeMiningTimeMs()) * 3_600_000.0);
+                sb.append(", ").append(formatCount(perHour, true)).append("/h");
+            }
+            sb.append(")");
         }
     }
 

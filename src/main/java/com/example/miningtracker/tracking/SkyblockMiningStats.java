@@ -7,9 +7,11 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
@@ -19,15 +21,21 @@ import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.ScoreHolder;
 import net.minecraft.world.scores.Scoreboard;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Live parser for Hypixel SkyBlock mining statistics:
- * Tab List widgets, Scoreboard, held tool Lore, Gemstone Sack GUI,
- * {@code [Sacks]} chat hover deltas, and Drill + Sky Mall Pickaxe Ability cooldowns.
+ * Tab List widgets (Stats, Powders, Commissions, Pickaxe Ability, Events),
+ * Scoreboard (Heat/Cold/Events), held tool Lore (Fuel, BP, CDR, Cooldown),
+ * Gemstone Sack GUI & {@code [Sacks]} chat hover deltas, Pristine drops,
+ * Powder Chests, Coins/h, and auto-calibrated Drill + Sky Mall + Bal Pet cooldowns.
  */
 public final class SkyblockMiningStats {
     private static final Pattern MINING_SPEED_PATTERN = Pattern.compile("Mining Speed:\\s*[^\\d-]*([\\d,.]+)");
@@ -47,19 +55,23 @@ public final class SkyblockMiningStats {
     private static final Pattern COLD_PATTERN = Pattern.compile("Cold:\\s*(-?[\\d,.]+)");
     private static final Pattern HEAT_PATTERN = Pattern.compile("Heat:\\s*([\\d,.]+)");
     private static final Pattern ABILITY_TAB_PATTERN = Pattern.compile("Pickaxe Ability:\\s*(.+?)(?:\\s*\\(([^)]+)\\)|:\\s*(Available|Ready|\\d+s))?$");
+    private static final Pattern ABILITY_SUBLINE_PATTERN = Pattern.compile("^(.+?)(?:\\s*\\(([^)]+)\\)|:\\s*(Available|Ready|\\d+s))$");
     private static final Pattern ABILITY_LORE_PATTERN = Pattern.compile("(?:Pickaxe Ability|Ability):\\s*(.+?)(?:\\s*\\(Right Click\\))?$");
+    private static final Pattern ABILITY_COOLDOWN_LORE_PATTERN = Pattern.compile("Cooldown:\\s*([\\d.]+)s");
     private static final Pattern ABILITY_CHAT_USED_PATTERN = Pattern.compile("You used your (.+?) Pickaxe Ability!");
     private static final Pattern ABILITY_CHAT_READY_PATTERN = Pattern.compile("(.+?) is now available!");
-    private static final Pattern ABILITY_CHAT_COOLDOWN_PATTERN = Pattern.compile("This ability is on cooldown for (\\d+)s\\.");
+    private static final Pattern ABILITY_CHAT_COOLDOWN_PATTERN = Pattern.compile("is on cooldown for (\\d+)\\s*s");
 
     private static final Pattern FUEL_LORE_PATTERN = Pattern.compile("Fuel:\\s*([\\d,.]+[kKmM]?)\\s*/\\s*([\\d,.]+[kKmM]?)");
     private static final Pattern BREAKING_POWER_PATTERN = Pattern.compile("Breaking Power\\s+(\\d+)");
     private static final Pattern DRILL_CDR_LORE_PATTERN = Pattern.compile("Reduces Pickaxe Ability cooldown by (\\d+)%");
 
-    // Sack GUI & [Sacks] hover patterns
     private static final Pattern SACK_STORED_PATTERN = Pattern.compile("Stored:\\s*([\\d,]+)");
     private static final Pattern SACK_TIER_PATTERN = Pattern.compile("(Rough|Flawed|Fine|Flawless|Perfect)(?:\\s+[A-Za-z]+\\s+Gemstone)?:\\s*([\\d,]+)");
     private static final Pattern SACK_CHAT_DELTA_PATTERN = Pattern.compile("([+-][\\d,]+)\\s+(Rough|Flawed|Fine|Flawless|Perfect)\\s+([A-Za-z]+)\\s+Gemstone");
+
+    private static final Pattern PRISTINE_PROC_PATTERN = Pattern.compile("PRISTINE!\\s+You found\\s+.*?Flawed\\s+([A-Za-z]+)\\s+Gemstone\\s+x(\\d+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern COMMISSION_PATTERN = Pattern.compile("^(.+?):\\s*(\\d+(?:\\.\\d+)?%|DONE)$");
 
     private static final Set<String> GEMSTONE_TYPES = Set.of(
             "ruby", "amber", "sapphire", "jade", "amethyst", "topaz",
@@ -69,6 +81,9 @@ public final class SkyblockMiningStats {
     private static final long POLL_INTERVAL_MS = 500L;
 
     private static SkyblockMiningStats instance;
+
+    private final Map<String, Double> calibratedCooldowns = new HashMap<>();
+    private final List<String> activeCommissions = new ArrayList<>();
 
     private long lastPollTimestampMs = 0L;
     private long lastAbilityTickSecond = -1L;
@@ -97,12 +112,21 @@ public final class SkyblockMiningStats {
 
     private String abilityName = "";
     private String abilityStatus = "";
+    private long abilityUsedTimestampMs = 0L;
     private long abilityReadyTimestampMs = 0L;
     private int detectedLoreDrillCdrPct = -1;
+    private double detectedLoreCooldownSec = -1.0;
 
     private long fuelCurrent = -1L;
     private long fuelMax = -1L;
     private int breakingPower = -1;
+
+    private long sessionPristineProcs = 0L;
+    private long sessionPristineFlawedCount = 0L;
+    private long sessionPowderChests = 0L;
+
+    private String lobbyEvent = "";
+    private boolean doublePowderActive = false;
 
     private SkyblockMiningStats() {
     }
@@ -118,12 +142,23 @@ public final class SkyblockMiningStats {
         this.initialMithrilPowder = this.mithrilPowder;
         this.initialGemstonePowder = this.gemstonePowder;
         this.initialGlacitePowder = this.glacitePowder;
+        this.sessionPristineProcs = 0L;
+        this.sessionPristineFlawedCount = 0L;
+        this.sessionPowderChests = 0L;
+        this.revision++;
+    }
+
+    public synchronized void resetCalibratedCooldowns() {
+        this.calibratedCooldowns.clear();
         this.revision++;
     }
 
     public synchronized void onWorldJoin() {
         this.cold = Double.NaN;
         this.heat = Double.NaN;
+        this.lobbyEvent = "";
+        this.doublePowderActive = false;
+        this.activeCommissions.clear();
         this.revision++;
     }
 
@@ -136,6 +171,8 @@ public final class SkyblockMiningStats {
             return;
         }
 
+        MiningTrackerConfig cfg = MiningTrackerConfig.getInstance();
+
         // 1. Live [Sacks] hover gemstone deltas
         if (raw.contains("[Sacks]")) {
             long delta = parseSacksHoverDelta(message);
@@ -144,18 +181,59 @@ public final class SkyblockMiningStats {
             }
         }
 
-        // 2. Sky Mall buff messages
-        if (raw.contains("-20% Pickaxe Ability Cooldown")) {
-            MiningTrackerConfig.getInstance().setSkyMallCooldownEnabled(true);
+        // 2. Pristine procs
+        if (cfg.isTrackPristineAndCoins()) {
+            Matcher pristineMatcher = PRISTINE_PROC_PATTERN.matcher(raw);
+            if (pristineMatcher.find()) {
+                try {
+                    long qty = Long.parseLong(pristineMatcher.group(2));
+                    this.sessionPristineProcs++;
+                    this.sessionPristineFlawedCount += Math.max(1L, qty);
+                    this.revision++;
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+
+        // 3. Powder Chests (Crystal Hollows)
+        if (cfg.isTrackPowderChests()) {
+            if (raw.contains("You uncovered a treasure chest!")
+                    || raw.contains("You have successfully picked the lock on this chest!")) {
+                this.sessionPowderChests++;
+                this.revision++;
+            }
+        }
+
+        // 4. 2x Powder / Lobby Event alerts
+        if (raw.contains("2x Powder") && (raw.contains("started") || raw.contains("active"))) {
+            if (!this.doublePowderActive && cfg.isEvent2xPowderAlert()) {
+                playUiPingSound(1.25F);
+            }
+            this.doublePowderActive = true;
+            this.lobbyEvent = "2x Powder";
+            this.revision++;
+        } else if (raw.contains("2x Powder") && raw.contains("ended")) {
+            this.doublePowderActive = false;
+            if (this.lobbyEvent.equals("2x Powder")) {
+                this.lobbyEvent = "";
+            }
             this.revision++;
         }
 
-        // 3. Pickaxe Ability activation / cooldown / ready
+        // 5. Sky Mall buff detection
+        if (raw.contains("-20% Pickaxe Ability Cooldown")) {
+            cfg.setSkyMallCooldownEnabled(true);
+            this.revision++;
+        }
+
+        // 6. Pickaxe Ability activation / cooldown / ready
+        long now = System.currentTimeMillis();
         Matcher used = ABILITY_CHAT_USED_PATTERN.matcher(raw);
         if (used.find()) {
             this.abilityName = used.group(1).trim();
+            this.abilityUsedTimestampMs = now;
             double cooldownSec = getEffectiveCooldownSeconds(this.abilityName);
-            this.abilityReadyTimestampMs = System.currentTimeMillis() + Math.round(cooldownSec * 1_000.0);
+            this.abilityReadyTimestampMs = now + Math.round(cooldownSec * 1_000.0);
             this.abilityStatus = "Cooldown";
             this.revision++;
             return;
@@ -165,8 +243,9 @@ public final class SkyblockMiningStats {
         if (cdMsg.find()) {
             try {
                 long sec = Long.parseLong(cdMsg.group(1));
-                this.abilityReadyTimestampMs = System.currentTimeMillis() + (sec * 1_000L);
+                this.abilityReadyTimestampMs = now + (sec * 1_000L);
                 this.abilityStatus = "Cooldown";
+                calibrateAbilityCooldownFromServer(now, sec);
                 this.revision++;
                 return;
             } catch (NumberFormatException ignored) {
@@ -180,9 +259,37 @@ public final class SkyblockMiningStats {
                 this.abilityName = candidate;
                 this.abilityStatus = "Gotowa";
                 this.abilityReadyTimestampMs = 0L;
+                this.abilityUsedTimestampMs = 0L;
+                if (cfg.isAbilityReadySound()) {
+                    playUiPingSound(1.0F);
+                }
                 this.revision++;
             }
         }
+    }
+
+    private void calibrateAbilityCooldownFromServer(long now, long serverRemainingSec) {
+        if (!MiningTrackerConfig.getInstance().isAutoCalibrateCooldown()
+                || this.abilityName.isEmpty()
+                || this.abilityUsedTimestampMs <= 0L) {
+            return;
+        }
+        long elapsedMs = now - this.abilityUsedTimestampMs;
+        if (elapsedMs < 0L || elapsedMs > 180_000L) {
+            return;
+        }
+        double totalSec = (elapsedMs / 1_000.0) + serverRemainingSec;
+        if (totalSec >= 15.0 && totalSec <= 200.0) {
+            double rounded = Math.round(totalSec * 10.0) / 10.0;
+            this.calibratedCooldowns.put(normalizeAbilityKey(this.abilityName), rounded);
+        }
+    }
+
+    private static void playUiPingSound(float pitch) {
+        Minecraft client = Minecraft.getInstance();
+        client.execute(() -> client.getSoundManager().play(
+                SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, pitch)
+        ));
     }
 
     private long parseSacksHoverDelta(Component root) {
@@ -210,23 +317,23 @@ public final class SkyblockMiningStats {
         return totalDelta;
     }
 
-    /**
-     * Polls Tab List, Scoreboard, held tool Lore, Gemstone Sack GUI, and ability countdown.
-     */
     public synchronized void tick(Minecraft client) {
         if (client == null || client.player == null || client.level == null) {
             return;
         }
         long now = System.currentTimeMillis();
 
-        // Update countdown tick every second if ability is cooling down
         if (this.abilityReadyTimestampMs > 0L) {
             long remainingSec = Math.max(0L, (this.abilityReadyTimestampMs - now + 999L) / 1_000L);
             if (remainingSec != lastAbilityTickSecond) {
                 lastAbilityTickSecond = remainingSec;
                 if (remainingSec == 0L) {
                     this.abilityReadyTimestampMs = 0L;
+                    this.abilityUsedTimestampMs = 0L;
                     this.abilityStatus = "Gotowa";
+                    if (MiningTrackerConfig.getInstance().isAbilityReadySound()) {
+                        playUiPingSound(1.0F);
+                    }
                 }
                 this.revision++;
             }
@@ -334,16 +441,44 @@ public final class SkyblockMiningStats {
             return;
         }
 
+        boolean inCommissionsSection = false;
+        boolean expectingAbilitySubline = false;
+        List<String> parsedCommissions = new ArrayList<>();
+
         for (PlayerInfo entry : connection.getOnlinePlayers()) {
             Component display = entry.getTabListDisplayName();
             if (display == null) {
                 continue;
             }
-            String line = ChatFormatting.stripFormatting(display.getString());
-            if (line == null || line.isBlank()) {
+            String rawLine = ChatFormatting.stripFormatting(display.getString());
+            if (rawLine == null || rawLine.isBlank()) {
                 continue;
             }
-            line = line.trim();
+            boolean isIndented = rawLine.startsWith(" ");
+            String line = rawLine.trim();
+
+            if (!isIndented) {
+                inCommissionsSection = line.equalsIgnoreCase("Commissions:") || line.equalsIgnoreCase("Commissions");
+                expectingAbilitySubline = line.equalsIgnoreCase("Pickaxe Ability:") || line.equalsIgnoreCase("Pickaxe Ability");
+            } else {
+                if (inCommissionsSection) {
+                    Matcher commMatcher = COMMISSION_PATTERN.matcher(line);
+                    if (commMatcher.matches()) {
+                        parsedCommissions.add(commMatcher.group(1).trim() + ": " + commMatcher.group(2).trim());
+                    }
+                    continue;
+                }
+                if (expectingAbilitySubline) {
+                    Matcher sub = ABILITY_SUBLINE_PATTERN.matcher(line);
+                    if (sub.matches()) {
+                        String namePart = sub.group(1).trim();
+                        String statusPart = sub.group(2) != null ? sub.group(2) : sub.group(3);
+                        applyTabAbility(namePart, statusPart);
+                        expectingAbilitySubline = false;
+                        continue;
+                    }
+                }
+            }
 
             double speed = matchDouble(MINING_SPEED_PATTERN, line);
             if (speed >= 0) this.miningSpeed = speed;
@@ -400,35 +535,47 @@ public final class SkyblockMiningStats {
 
             Matcher abilityMatcher = ABILITY_TAB_PATTERN.matcher(line);
             if (abilityMatcher.find()) {
-                this.abilityName = abilityMatcher.group(1).trim();
+                String name = abilityMatcher.group(1).trim();
                 String status = abilityMatcher.group(2) != null ? abilityMatcher.group(2) : abilityMatcher.group(3);
-                if (status != null) {
-                    String trimmed = status.trim();
-                    if (trimmed.equalsIgnoreCase("Available") || trimmed.equalsIgnoreCase("Ready")) {
-                        // Only clear local timer if it wasn't just triggered within the last 3s
-                        if (System.currentTimeMillis() > this.abilityReadyTimestampMs - 3_000L
-                                || this.abilityReadyTimestampMs == 0L) {
-                            this.abilityStatus = "Gotowa";
-                            this.abilityReadyTimestampMs = 0L;
-                        }
-                    } else if (trimmed.endsWith("s")) {
-                        try {
-                            long sec = Long.parseLong(trimmed.substring(0, trimmed.length() - 1));
-                            long serverReadyAt = System.currentTimeMillis() + sec * 1_000L;
-                            // Sync if no active local timer or server differs by > 2s
-                            if (this.abilityReadyTimestampMs == 0L
-                                    || Math.abs(this.abilityReadyTimestampMs - serverReadyAt) > 2_000L) {
-                                this.abilityReadyTimestampMs = serverReadyAt;
-                            }
-                            this.abilityStatus = "Cooldown";
-                        } catch (NumberFormatException ignored) {
-                            this.abilityStatus = trimmed;
-                        }
-                    } else {
-                        this.abilityStatus = trimmed;
-                    }
+                if (!name.isEmpty()) {
+                    applyTabAbility(name, status);
                 }
             }
+        }
+
+        if (!parsedCommissions.isEmpty()) {
+            this.activeCommissions.clear();
+            this.activeCommissions.addAll(parsedCommissions);
+        }
+    }
+
+    private void applyTabAbility(String name, String status) {
+        if (!name.isEmpty() && !name.equalsIgnoreCase("None")) {
+            this.abilityName = name;
+        }
+        if (status == null || status.isBlank()) {
+            return;
+        }
+        String trimmed = status.trim();
+        long now = System.currentTimeMillis();
+        if (trimmed.equalsIgnoreCase("Available") || trimmed.equalsIgnoreCase("Ready")) {
+            if (this.abilityReadyTimestampMs == 0L || now > this.abilityReadyTimestampMs - 3_000L) {
+                this.abilityStatus = "Gotowa";
+                this.abilityReadyTimestampMs = 0L;
+                this.abilityUsedTimestampMs = 0L;
+            }
+        } else if (trimmed.endsWith("s")) {
+            try {
+                long sec = Long.parseLong(trimmed.substring(0, trimmed.length() - 1));
+                long serverReadyAt = now + sec * 1_000L;
+                this.abilityReadyTimestampMs = serverReadyAt;
+                this.abilityStatus = "Cooldown";
+                calibrateAbilityCooldownFromServer(now, sec);
+            } catch (NumberFormatException ignored) {
+                this.abilityStatus = trimmed;
+            }
+        } else {
+            this.abilityStatus = trimmed;
         }
     }
 
@@ -440,6 +587,8 @@ public final class SkyblockMiningStats {
         }
 
         boolean foundHeat = false;
+        String foundEvent = "";
+
         for (ScoreHolder holder : scoreboard.getTrackedPlayers()) {
             if (!scoreboard.listPlayerScores(holder).containsKey(objective)) {
                 continue;
@@ -469,10 +618,32 @@ public final class SkyblockMiningStats {
                     this.cold = parsedCold;
                 }
             }
+
+            if (line.contains("2x Powder")) {
+                foundEvent = "2x Powder";
+            } else if (line.contains("Gone with the Wind")) {
+                foundEvent = line.trim();
+            } else if (line.contains("Better Together")) {
+                foundEvent = "Better Together";
+            } else if (line.contains("Goblin Raid")) {
+                foundEvent = "Goblin Raid";
+            } else if (line.contains("Raffle")) {
+                foundEvent = "Raffle";
+            }
         }
 
         if (!foundHeat) {
             this.heat = Double.NaN;
+        }
+        if (!foundEvent.isEmpty()) {
+            boolean wasDouble = this.doublePowderActive;
+            this.doublePowderActive = foundEvent.equals("2x Powder");
+            if (!wasDouble && this.doublePowderActive && MiningTrackerConfig.getInstance().isEvent2xPowderAlert()) {
+                playUiPingSound(1.25F);
+            }
+            this.lobbyEvent = foundEvent;
+        } else if (!this.doublePowderActive) {
+            this.lobbyEvent = "";
         }
     }
 
@@ -482,6 +653,7 @@ public final class SkyblockMiningStats {
             this.fuelMax = -1L;
             this.breakingPower = -1;
             this.detectedLoreDrillCdrPct = -1;
+            this.detectedLoreCooldownSec = -1.0;
             return;
         }
 
@@ -491,6 +663,7 @@ public final class SkyblockMiningStats {
             this.fuelMax = -1L;
             this.breakingPower = -1;
             this.detectedLoreDrillCdrPct = -1;
+            this.detectedLoreCooldownSec = -1.0;
             return;
         }
 
@@ -498,6 +671,7 @@ public final class SkyblockMiningStats {
         long foundFuelMax = -1L;
         int foundBp = -1;
         int foundCdrPct = -1;
+        double foundCooldownSec = -1.0;
 
         for (Component lineComp : lore.lines()) {
             String line = ChatFormatting.stripFormatting(lineComp.getString());
@@ -527,6 +701,11 @@ public final class SkyblockMiningStats {
                 }
             }
 
+            Matcher cdLoreMatcher = ABILITY_COOLDOWN_LORE_PATTERN.matcher(line);
+            if (cdLoreMatcher.find()) {
+                foundCooldownSec = parseDoubleSafe(cdLoreMatcher.group(1), -1.0);
+            }
+
             if (this.abilityName.isEmpty()) {
                 Matcher abMatcher = ABILITY_LORE_PATTERN.matcher(line);
                 if (abMatcher.find()) {
@@ -545,29 +724,50 @@ public final class SkyblockMiningStats {
         this.fuelMax = foundFuelMax;
         this.breakingPower = foundBp;
         this.detectedLoreDrillCdrPct = foundCdrPct;
+        this.detectedLoreCooldownSec = foundCooldownSec;
     }
 
     /**
-     * Computes effective Pickaxe Ability cooldown combining Drill CDR and Sky Mall (-20%).
+     * Computes effective Pickaxe Ability cooldown combining Drill CDR, Sky Mall (-20%),
+     * Bal Pet (-10%), extra reduction, held lore, and auto-calibrated server values.
      */
     public double getEffectiveCooldownSeconds(String ability) {
         MiningTrackerConfig cfg = MiningTrackerConfig.getInstance();
-        double base = getBaseAbilityCooldown(ability, cfg);
+        if (cfg.isAutoCalibrateCooldown() && ability != null) {
+            Double calibrated = this.calibratedCooldowns.get(normalizeAbilityKey(ability));
+            if (calibrated != null && calibrated > 0.0) {
+                return calibrated;
+            }
+        }
 
+        double base = getBaseAbilityCooldown(ability, cfg);
         int drillPct = this.detectedLoreDrillCdrPct >= 0
                 ? this.detectedLoreDrillCdrPct
                 : cfg.getDrillAbilityCooldownPct();
         boolean skyMall = cfg.isSkyMallCooldownEnabled();
+        boolean balPet = cfg.isBalPetCooldownEnabled();
+        int extraPct = cfg.getExtraCooldownReductionPct();
 
         double factor;
         if (cfg.isAdditiveCooldownStacking()) {
-            int totalPct = drillPct + (skyMall ? 20 : 0);
+            int totalPct = drillPct + (skyMall ? 20 : 0) + (balPet ? 10 : 0) + extraPct;
             factor = Math.max(0.10, 1.0 - (totalPct / 100.0));
         } else {
-            // Hypixel SkyBlock multiplicative stacking: e.g. 0.90 * 0.80 = 0.72 (-28%)
-            factor = (1.0 - (drillPct / 100.0)) * (skyMall ? 0.80 : 1.0);
+            factor = (1.0 - (drillPct / 100.0))
+                    * (skyMall ? 0.80 : 1.0)
+                    * (balPet ? 0.90 : 1.0)
+                    * Math.max(0.10, 1.0 - (extraPct / 100.0));
         }
-        return base * factor;
+        double computed = base * factor;
+
+        if (this.detectedLoreCooldownSec > 0.0 && this.detectedLoreCooldownSec < computed) {
+            return this.detectedLoreCooldownSec;
+        }
+        return computed;
+    }
+
+    private static String normalizeAbilityKey(String ability) {
+        return ability.trim().toLowerCase(Locale.ROOT);
     }
 
     private static double getBaseAbilityCooldown(String ability, MiningTrackerConfig cfg) {
@@ -584,7 +784,7 @@ public final class SkyblockMiningStats {
         if (lower.contains("infusion") || lower.contains("hazardous")) {
             return 140.0;
         }
-        return 120.0; // Mining Speed Boost, Sheer Force
+        return 120.0;
     }
 
     private static boolean isKnownAbilityName(String name) {
@@ -685,7 +885,13 @@ public final class SkyblockMiningStats {
         h = 31L * h + fuelMax;
         h = 31L * h + breakingPower;
         h = 31L * h + detectedLoreDrillCdrPct;
+        h = 31L * h + Double.doubleToLongBits(detectedLoreCooldownSec);
         h = 31L * h + abilityReadyTimestampMs;
+        h = 31L * h + sessionPristineProcs;
+        h = 31L * h + sessionPristineFlawedCount;
+        h = 31L * h + sessionPowderChests;
+        h = 31L * h + lobbyEvent.hashCode();
+        h = 31L * h + activeCommissions.hashCode();
         h = 31L * h + abilityName.hashCode();
         h = 31L * h + abilityStatus.hashCode();
         return h;
@@ -738,6 +944,12 @@ public final class SkyblockMiningStats {
                 fuelCurrent,
                 fuelMax,
                 breakingPower,
+                sessionPristineProcs,
+                sessionPristineFlawedCount,
+                sessionPowderChests,
+                lobbyEvent,
+                doublePowderActive,
+                List.copyOf(activeCommissions),
                 revision
         );
     }
@@ -766,6 +978,12 @@ public final class SkyblockMiningStats {
             long fuelCurrent,
             long fuelMax,
             int breakingPower,
+            long sessionPristineProcs,
+            long sessionPristineFlawedCount,
+            long sessionPowderChests,
+            String lobbyEvent,
+            boolean doublePowderActive,
+            List<String> activeCommissions,
             long revision
     ) {
         public boolean hasAnySubFortune() {

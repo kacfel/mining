@@ -21,7 +21,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Sleek dark-slate configuration GUI inspired by IQ Mod / modern Hypixel SkyBlock addons.
+ * Sleek 5-tab dark-slate configuration GUI inspired by IQ Mod / modern Hypixel SkyBlock addons.
  */
 public final class MiningTrackerGuiScreen extends Screen {
     private static final int BG_WINDOW = 0xEB0E1118;
@@ -38,7 +38,7 @@ public final class MiningTrackerGuiScreen extends Screen {
     private static final int DANGER_RED = 0xFFEF4444;
     private static final int DANGER_RED_DARK = 0xFF7F1D1D;
 
-    private static final int SIDEBAR_WIDTH = 144;
+    private static final int SIDEBAR_WIDTH = 148;
     private static final int HEADER_HEIGHT = 34;
 
     private final Screen parent;
@@ -74,11 +74,11 @@ public final class MiningTrackerGuiScreen extends Screen {
     }
 
     private int winW() {
-        return Math.min(520, Math.max(360, this.width - 36));
+        return Math.min(540, Math.max(370, this.width - 36));
     }
 
     private int winH() {
-        return Math.min(330, Math.max(220, this.height - 36));
+        return Math.min(345, Math.max(230, this.height - 36));
     }
 
     private int winX() {
@@ -102,6 +102,24 @@ public final class MiningTrackerGuiScreen extends Screen {
                         config::isHudEnabled,
                         val -> {
                             config.setHudEnabled(val);
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Kompaktowy styl HUD",
+                        "Łączy Speed / Fortune / Pristine w jeden krótszy wiersz.",
+                        config::isCompactHudStyle,
+                        val -> {
+                            config.setCompactHudStyle(val);
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Statystyki tylko z narzędziem",
+                        "Ukrywa statystyki SkyBlock na HUD gdy nie trzymasz kilofa/drilla.",
+                        config::isShowStatsOnlyWithTool,
+                        val -> {
+                            config.setShowStatsOnlyWithTool(val);
                             MiningHudOverlay.invalidateCache();
                         }
                 ));
@@ -152,21 +170,117 @@ public final class MiningTrackerGuiScreen extends Screen {
                 ));
             }
             case HUD_LINES -> {
-                currentEntries.add(toggleHudLine("Pokaż Sesję (wykopane bloki)", "Liczba bloków wykopanych w bieżącej sesji.", config::isShowSession, config::setShowSession));
-                currentEntries.add(toggleHudLine("Pokaż Tempo (BPH)", "Predykcja bloków na godzinę z odfiltrowanym AFK.", config::isShowBph, config::setShowBph));
-                currentEntries.add(toggleHudLine("Pokaż Łącznie", "Całkowita zapisana liczba wykopanych bloków.", config::isShowTotal, config::setShowTotal));
-                currentEntries.add(toggleHudLine("Pokaż Mining Speed", "Odczytuje aktualny Mining Speed z Tab List (/widgets).", config::isShowMiningSpeed, config::setShowMiningSpeed));
-                currentEntries.add(toggleHudLine("Pokaż Mining Fortune", "Odczytuje aktualny Mining Fortune z Tab List (/widgets).", config::isShowMiningFortune, config::setShowMiningFortune));
-                currentEntries.add(toggleHudLine("Pokaż Pristine", "Odczytuje aktualny Pristine z Tab List (/widgets).", config::isShowPristine, config::setShowPristine));
-                currentEntries.add(toggleHudLine("Pokaż Sub-Fortuny", "Ore / Gemstone / Block / Dwarven Metal Fortune (gdy wykryte).", config::isShowSubFortunes, config::setShowSubFortunes));
-                currentEntries.add(toggleHudLine("Pokaż Mining & Gemstone Spread", "Wartość Mining Spread oraz Gemstone Spread z Tab List.", config::isShowSpread, config::setShowSpread));
-                currentEntries.add(toggleHudLine("Pokaż Paliwo Drilla & BP", "Pozostałe paliwo drilla oraz Breaking Power z przedmiotu w ręce.", config::isShowDrillInfo, config::setShowDrillInfo));
-                currentEntries.add(toggleHudLine("Pokaż Powdery (+zysk sesji)", "Mithril / Gemstone / Glacite Powder oraz przyrost w sesji.", config::isShowPowders, config::setShowPowders));
-                currentEntries.add(toggleHudLine("Pokaż Gemy w Sackach", "Łączna ilość gemstonów w Gemstone Sack (synchronizacja po otwarciu /sacks).", config::isShowSackGemstones, config::setShowSackGemstones));
-                currentEntries.add(toggleHudLine("Pokaż Pickaxe Ability", "Aktywna zdolność kilofa oraz odliczanie cooldownu.", config::isShowAbility, config::setShowAbility));
-                currentEntries.add(toggleHudLine("Pokaż Cold / Heat", "Poziom Cold (Glacite Tunnels) lub Heat (Magma Fields).", config::isShowHeatCold, config::setShowHeatCold));
+                currentEntries.add(toggleHudLine("Sesja (wykopane bloki)", "Liczba bloków wykopanych w bieżącej sesji.", config::isShowSession, config::setShowSession));
+                currentEntries.add(toggleHudLine("Tempo (BPH)", "Predykcja bloków na godzinę z odfiltrowanym AFK.", config::isShowBph, config::setShowBph));
+                currentEntries.add(toggleHudLine("Łącznie", "Całkowita zapisana liczba wykopanych bloków.", config::isShowTotal, config::setShowTotal));
+                currentEntries.add(toggleHudLine("Mining Speed (⸕)", "Odczytuje aktualny Mining Speed z Tab List (/widgets).", config::isShowMiningSpeed, config::setShowMiningSpeed));
+                currentEntries.add(toggleHudLine("Mining Fortune (☘)", "Odczytuje aktualny Mining Fortune z Tab List (/widgets).", config::isShowMiningFortune, config::setShowMiningFortune));
+                currentEntries.add(toggleHudLine("Pristine (✧)", "Odczytuje aktualny Pristine z Tab List (/widgets).", config::isShowPristine, config::setShowPristine));
+                currentEntries.add(toggleHudLine("Sub-Fortuny", "Ore / Gemstone / Block / Dwarven Metal Fortune (gdy wykryte).", config::isShowSubFortunes, config::setShowSubFortunes));
+                currentEntries.add(toggleHudLine("Mining & Gemstone Spread", "Wartość Mining Spread oraz Gemstone Spread z Tab List.", config::isShowSpread, config::setShowSpread));
+                currentEntries.add(toggleHudLine("Paliwo Drilla & BP", "Pozostałe paliwo drilla oraz Breaking Power z narzędzia.", config::isShowDrillInfo, config::setShowDrillInfo));
+                currentEntries.add(toggleHudLine("Gemy w Sackach", "Łączna ilość gemstonów w Gemstone Sack (synchronizacja w /sacks).", config::isShowSackGemstones, config::setShowSackGemstones));
+                currentEntries.add(toggleHudLine("Zysk Coins/h & Proce Pristine", "Szacowany zarobek sesji i liczba proców Pristine.", config::isShowPristineCoins, config::setShowPristineCoins));
+                currentEntries.add(toggleHudLine("Pickaxe Ability & Cooldown", "Aktywna zdolność kilofa oraz dokładne odliczanie.", config::isShowAbility, config::setShowAbility));
+                currentEntries.add(toggleHudLine("Powdery (+zysk i /h)", "Mithril / Gemstone / Glacite Powder + zysk/h.", config::isShowPowders, config::setShowPowders));
+                currentEntries.add(toggleHudLine("Powder Chests (CH)", "Liczba otwartych skrzynek w Crystal Hollows.", config::isShowPowderChests, config::setShowPowderChests));
+                currentEntries.add(toggleHudLine("Zlecenia (Commissions)", "Aktywne zlecenia z Tab List (/widgets).", config::isShowCommissions, config::setShowCommissions));
+                currentEntries.add(toggleHudLine("Eventy Lobby (2x Powder)", "Aktywny event lobby (np. 2x Powder, Gone with the Wind).", config::isShowLobbyEvents, config::setShowLobbyEvents));
+                currentEntries.add(toggleHudLine("Cold / Heat", "Poziom Cold (Glacite Tunnels) lub Heat (Magma Fields).", config::isShowHeatCold, config::setShowHeatCold));
             }
-            case SKYBLOCK -> {
+            case ABILITY_ALERTS -> {
+                currentEntries.add(new DynamicInfoBannerEntry(() -> String.format(
+                        Locale.ROOT,
+                        "Efektywny CD (Mining Speed Boost): %.1fs | Użyj raz lub otwórz /widgets, aby skalibrować automatycznie.",
+                        skyblockStats.getEffectiveCooldownSeconds("Mining Speed Boost")
+                )));
+                currentEntries.add(new IntSliderEntry(
+                        "Redukcja z Drilla (%)",
+                        "Np. 10% z Perfectly-Cut Fuel Tank (odczytywane też z lore).",
+                        0, 35,
+                        config::getDrillAbilityCooldownPct,
+                        config::setDrillAbilityCooldownPct,
+                        pct -> "-" + pct + "%"
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Sky Mall (-20% Ability Cooldown)",
+                        "Uwzględnia buff -20% ze Sky Mall (wykrywany też z czatu).",
+                        config::isSkyMallCooldownEnabled,
+                        val -> {
+                            config.setSkyMallCooldownEnabled(val);
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Bal Pet (-10% Ability Cooldown)",
+                        "Uwzględnia perk Chimney z Bal Peta (np. Drill 10% + Sky Mall 20% + Bal 10% = ~78s).",
+                        config::isBalPetCooldownEnabled,
+                        val -> {
+                            config.setBalPetCooldownEnabled(val);
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new IntSliderEntry(
+                        "Dodatkowa korekta cooldownu (%)",
+                        "Ręczna korekta innych źródeł redukcji cooldownu (-25% do +35%).",
+                        -25, 35,
+                        config::getExtraCooldownReductionPct,
+                        config::setExtraCooldownReductionPct,
+                        pct -> (pct >= 0 ? "-" : "+") + Math.abs(pct) + "%"
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Addytywne łączenie cooldownów",
+                        "OFF = multiplikatywne Hypixel (0.9×0.8×0.9), ON = sumowanie %.",
+                        config::isAdditiveCooldownStacking,
+                        val -> {
+                            config.setAdditiveCooldownStacking(val);
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Auto-kalibracja cooldownu z serwera",
+                        "Automatycznie zapamiętuje dokładny czas z czatu/Tab Listy Hypixela.",
+                        config::isAutoCalibrateCooldown,
+                        config::setAutoCalibrateCooldown
+                ));
+                currentEntries.add(new IntSliderEntry(
+                        "Bazowy cooldown Pickobulus",
+                        "Bazowy czas odnowienia Pickobulus (40s - 60s zależnie od poziomu).",
+                        40, 60,
+                        config::getPickobulusBaseCooldownSec,
+                        config::setPickobulusBaseCooldownSec,
+                        sec -> sec + "s"
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Dźwięk „Ability Ready!”",
+                        "Odtwarza delikatny dźwięk w chwili odnowienia Pickaxe Ability.",
+                        config::isAbilityReadySound,
+                        config::setAbilityReadySound
+                ));
+                currentEntries.add(new IntSliderEntry(
+                        "Alert niskiego paliwa Drilla (%)",
+                        "Podświetla paliwo na czerwono poniżej wybranego progu.",
+                        0, 50,
+                        config::getLowFuelThresholdPct,
+                        config::setLowFuelThresholdPct,
+                        pct -> pct + "%"
+                ));
+                currentEntries.add(new IntSliderEntry(
+                        "Alert wysokiego Cold (Glacite)",
+                        "Podświetla Cold na czerwono od tej wartości w górę.",
+                        0, 95,
+                        config::getHighColdThreshold,
+                        config::setHighColdThreshold,
+                        val -> "-" + val + "❄"
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Alert Eventu 2x Powder",
+                        "Odtwarza dźwięk i wyświetla baner gdy startuje 2x Powder.",
+                        config::isEvent2xPowderAlert,
+                        config::setEvent2xPowderAlert
+                ));
+            }
+            case SKYBLOCK_PROFITS -> {
                 currentEntries.add(new ToggleEntry(
                         "Tryb Hypixel SkyBlock (Custom Mining)",
                         "Śledzi pakiety serwera: Gemstony, Mithril, Titanium, Hard Stone, Glacite, Umber, Tungsten i rudy.",
@@ -178,40 +292,6 @@ public final class MiningTrackerGuiScreen extends Screen {
                         "Zlicza dodatkowe bloki niszczone obok celu (Mole, Mining Spread, Pickobulus).",
                         config::isCountMiningSpread,
                         config::setCountMiningSpread
-                ));
-                currentEntries.add(new IntSliderEntry(
-                        "Redukcja cooldownu z Drilla (%)",
-                        "Np. 10% z Fuel Tanka / Drill Engine (łączona ze Sky Mall).",
-                        0, 35,
-                        config::getDrillAbilityCooldownPct,
-                        config::setDrillAbilityCooldownPct,
-                        pct -> "-" + pct + "%"
-                ));
-                currentEntries.add(new ToggleEntry(
-                        "Sky Mall (-20% Ability Cooldown)",
-                        "Łączy bonus -20% ze Sky Mall z redukcją z drilla (np. 120s -> 86.4s).",
-                        config::isSkyMallCooldownEnabled,
-                        val -> {
-                            config.setSkyMallCooldownEnabled(val);
-                            MiningHudOverlay.invalidateCache();
-                        }
-                ));
-                currentEntries.add(new ToggleEntry(
-                        "Addytywne łączenie cooldownów",
-                        "OFF = multiplikatywne Hypixel (0.90×0.80 = -28%), ON = addytywne (-30%).",
-                        config::isAdditiveCooldownStacking,
-                        val -> {
-                            config.setAdditiveCooldownStacking(val);
-                            MiningHudOverlay.invalidateCache();
-                        }
-                ));
-                currentEntries.add(new IntSliderEntry(
-                        "Bazowy cooldown Pickobulus",
-                        "Bazowy czas odnowienia Pickobulus (40s - 60s zależnie od poziomu).",
-                        40, 60,
-                        config::getPickobulusBaseCooldownSec,
-                        config::setPickobulusBaseCooldownSec,
-                        sec -> sec + "s"
                 ));
                 currentEntries.add(new IntSliderEntry(
                         "Próg bezczynności (AFK)",
@@ -227,15 +307,45 @@ public final class MiningTrackerGuiScreen extends Screen {
                         config::isRequireMiningTool,
                         config::setRequireMiningTool
                 ));
-                currentEntries.add(new InfoBannerEntry(
-                        "Wskazówka: aby Mining Speed, Fortune i Pristine pokazywały się automatycznie, wpisz na Hypixelu /widgets i włącz Stats oraz Powders w Tab List."
+                currentEntries.add(new ToggleEntry(
+                        "Śledzenie Pristine & Coins/h",
+                        "Zlicza komunikaty PRISTINE! na czacie oraz szacuje zarobek na godzinę.",
+                        config::isTrackPristineAndCoins,
+                        config::setTrackPristineAndCoins
+                ));
+                currentEntries.add(new IntSliderEntry(
+                        "Cena za 1 Flawed Gemstone (Coins)",
+                        "Domyślnie 240 (cena NPC); ustaw cenę Bazaar dla dokładnego Coins/h.",
+                        100, 5_000,
+                        config::getFlawedGemstonePrice,
+                        config::setFlawedGemstonePrice,
+                        c -> c + " c"
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Licznik Powder Chestów (CH)",
+                        "Zlicza otwarte skrzynki ze skarbami w Crystal Hollows.",
+                        config::isTrackPowderChests,
+                        config::setTrackPowderChests
+                ));
+                currentEntries.add(new DynamicInfoBannerEntry(() ->
+                        "Wskazówka: aby widzieć Speed/Fortune/Pristine/Powders/Ability, włącz je na Hypixelu w /widgets."
                 ));
             }
             case STATS -> {
                 currentEntries.add(new StatsOverviewEntry(manager, skyblockStats, config));
                 currentEntries.add(new ButtonEntry(
+                        "Resetuj kalibrację cooldownu",
+                        "Czyści automatycznie zapamiętane czasy odnowienia z serwera.",
+                        () -> "Resetuj CD",
+                        () -> false,
+                        () -> {
+                            skyblockStats.resetCalibratedCooldowns();
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new ButtonEntry(
                         "Resetuj bieżącą sesję",
-                        "Zeruje licznik sesji, stoper BPH i przyrost powderów.",
+                        "Zeruje bloki sesji, BPH, Pristine, skrzynki i przyrost powderów/gemów.",
                         () -> "Resetuj sesję",
                         () -> false,
                         () -> {
@@ -292,21 +402,21 @@ public final class MiningTrackerGuiScreen extends Screen {
         graphics.text(this.font, "TRACKER", wx + 14 + this.font.width("MINING "), wy + 12, TEXT_PRIMARY, true);
         graphics.text(this.font, "26.2 • SKYBLOCK", wx + 14, wy + 24, TEXT_MUTED, false);
 
-        int tabY = wy + 48;
+        int tabY = wy + 46;
         for (Tab tab : Tab.values()) {
             boolean selected = (tab == activeTab);
-            boolean hovered = isInRect(mouseX, mouseY, wx + 8, tabY, SIDEBAR_WIDTH - 16, 26);
+            boolean hovered = isInRect(mouseX, mouseY, wx + 8, tabY, SIDEBAR_WIDTH - 16, 25);
 
             if (selected) {
-                graphics.fill(wx + 8, tabY, wx + SIDEBAR_WIDTH - 8, tabY + 26, 0xFF192236);
-                graphics.fill(wx + 8, tabY + 3, wx + 11, tabY + 23, ACCENT_CYAN);
+                graphics.fill(wx + 8, tabY, wx + SIDEBAR_WIDTH - 8, tabY + 25, 0xFF192236);
+                graphics.fill(wx + 8, tabY + 3, wx + 11, tabY + 22, ACCENT_CYAN);
             } else if (hovered) {
-                graphics.fill(wx + 8, tabY, wx + SIDEBAR_WIDTH - 8, tabY + 26, 0xFF121622);
+                graphics.fill(wx + 8, tabY, wx + SIDEBAR_WIDTH - 8, tabY + 25, 0xFF121622);
             }
 
             int textColor = selected ? TEXT_PRIMARY : (hovered ? 0xFFE2E8F0 : TEXT_MUTED);
-            graphics.text(this.font, tab.label, wx + 18, tabY + 9, textColor, false);
-            tabY += 30;
+            graphics.text(this.font, tab.label, wx + 18, tabY + 8, textColor, false);
+            tabY += 29;
         }
 
         int editorBtnX = wx + 10;
@@ -386,16 +496,16 @@ public final class MiningTrackerGuiScreen extends Screen {
             return true;
         }
 
-        int tabY = wy + 48;
+        int tabY = wy + 46;
         for (Tab tab : Tab.values()) {
-            if (isInRect(mx, my, wx + 8, tabY, SIDEBAR_WIDTH - 16, 26)) {
+            if (isInRect(mx, my, wx + 8, tabY, SIDEBAR_WIDTH - 16, 25)) {
                 if (activeTab != tab) {
                     activeTab = tab;
                     rebuildTabEntries();
                 }
                 return true;
             }
-            tabY += 30;
+            tabY += 29;
         }
 
         int contentX = wx + SIDEBAR_WIDTH + 12;
@@ -486,10 +596,11 @@ public final class MiningTrackerGuiScreen extends Screen {
     }
 
     private enum Tab {
-        GENERAL("Ogólne & HUD", "Wygląd i pozycja nakładki HUD"),
-        HUD_LINES("Statystyki HUD", "Wybierz statystyki wyświetlane na ekranie"),
-        SKYBLOCK("Hypixel SkyBlock", "Detekcja kopania i filtr AFK"),
-        STATS("Statystyki & Reset", "Podgląd na żywo i zerowanie liczników");
+        GENERAL("Ogólne & HUD", "Wygląd, styl i pozycja nakładki HUD"),
+        HUD_LINES("Linie HUD", "Wybierz statystyki widoczne na ekranie"),
+        ABILITY_ALERTS("Ability & Alerty", "Redukcje cooldownów (Drill + Sky Mall + Bal) i alerty"),
+        SKYBLOCK_PROFITS("SkyBlock & Zyski", "Custom Mining, AFK, Pristine, Chests i Coins/h"),
+        STATS("Statystyki & Reset", "Pełny podgląd na żywo i zerowanie liczników");
 
         final String label;
         final String title;
@@ -769,23 +880,23 @@ public final class MiningTrackerGuiScreen extends Screen {
         }
     }
 
-    private static final class InfoBannerEntry implements OptionEntry {
-        private final String message;
+    private static final class DynamicInfoBannerEntry implements OptionEntry {
+        private final Supplier<String> messageSupplier;
 
-        InfoBannerEntry(String message) {
-            this.message = message;
+        DynamicInfoBannerEntry(Supplier<String> messageSupplier) {
+            this.messageSupplier = messageSupplier;
         }
 
         @Override
         public int height() {
-            return 34;
+            return 32;
         }
 
         @Override
         public void render(GuiGraphicsExtractor graphics, Font font, int x, int y, int width, int mouseX, int mouseY) {
             graphics.fill(x, y, x + width, y + height(), 0xFF102033);
             drawOutline(graphics, x, y, x + width, y + height(), 0xFF1D4ED8);
-            graphics.text(font, shorten(font, message, width - 16), x + 8, y + 13, 0xFF93C5FD, false);
+            graphics.text(font, shorten(font, messageSupplier.get(), width - 16), x + 8, y + 12, 0xFF93C5FD, false);
         }
 
         @Override
@@ -807,7 +918,7 @@ public final class MiningTrackerGuiScreen extends Screen {
 
         @Override
         public int height() {
-            return 201;
+            return 240;
         }
 
         @Override
@@ -833,29 +944,42 @@ public final class MiningTrackerGuiScreen extends Screen {
             drawStatCard(graphics, font, x + (thirdW + 6) * 2, y + 39, width - (thirdW + 6) * 2, 33, "Pristine",
                     sb.pristine() >= 0 ? "✧" + MiningHudOverlay.formatStat(sb.pristine(), true) : "—", 0xFFD946EF);
 
-            // Row 3: Sack Gemstones & Ability Cooldown
+            // Row 3: Sack Gemstones, Pristine Procs, Coins/h
             String sackVal = snap.sackGemstonesRough() >= 0
                     ? MiningHudOverlay.formatCount(snap.sackGemstonesRough(), true)
                             + (snap.sessionSackGemstonesGained() > 0 ? " (+" + MiningHudOverlay.formatCount(snap.sessionSackGemstonesGained(), true) + ")" : "")
                     : "Otwórz /sacks";
-            drawStatCard(graphics, font, x, y + 78, halfW, 33, "Gemy w Sackach (Rough)", sackVal, 0xFFF472B6);
+            drawStatCard(graphics, font, x, y + 78, thirdW, 33, "Sack Gemy", sackVal, 0xFFF472B6);
+            drawStatCard(graphics, font, x + thirdW + 6, y + 78, thirdW, 33, "Pristine Procs",
+                    sb.sessionPristineProcs() + " (✧" + MiningHudOverlay.formatCount(sb.sessionPristineFlawedCount(), true) + ")", 0xFFE879F9);
 
+            double coins = MiningHudOverlay.computeSessionCoins(snap, sb, config.getFlawedGemstonePrice());
+            String coinsStr = MiningHudOverlay.formatCount(Math.round(coins), true) + "c";
+            if (snap.warmupComplete() && snap.activeMiningTimeMs() > 0L && coins > 0) {
+                double cph = (coins / (double) snap.activeMiningTimeMs()) * 3_600_000.0;
+                coinsStr = "~" + MiningHudOverlay.formatCount(Math.round(cph), true) + "/h";
+            }
+            drawStatCard(graphics, font, x + (thirdW + 6) * 2, y + 78, width - (thirdW + 6) * 2, 33, "Szac. Zysk", coinsStr, 0xFFFDE047);
+
+            // Row 4: Ability Cooldown, Fuel / Spread, Chests
             String abilityVal = !sb.abilityStatus().isEmpty()
                     ? sb.abilityStatus()
-                    : String.format(Locale.ROOT, "Efektywny CD: %.1fs", sb.effectiveCooldownSec());
-            String abilityTitle = !sb.abilityName().isEmpty() ? sb.abilityName() : "Ability Cooldown";
-            drawStatCard(graphics, font, x + halfW + 6, y + 78, width - halfW - 6, 33, abilityTitle, abilityVal, 0xFFA78BFA);
-
-            // Row 4: Active time & Fuel / Spread
-            long activeSec = snap.activeMiningTimeMs() / 1_000L;
-            String activeTime = String.format(Locale.ROOT, "%dm %02ds", activeSec / 60L, activeSec % 60L);
-            drawStatCard(graphics, font, x, y + 117, halfW, 33, "Aktywny czas", activeTime, ACCENT_CYAN);
+                    : String.format(Locale.ROOT, "CD %.1fs", sb.effectiveCooldownSec());
+            String abilityTitle = !sb.abilityName().isEmpty() ? sb.abilityName() : "Ability CD";
+            drawStatCard(graphics, font, x, y + 117, thirdW, 33, abilityTitle, abilityVal, 0xFFA78BFA);
 
             String fuelText = sb.fuelCurrent() >= 0 && sb.fuelMax() > 0
-                    ? MiningHudOverlay.formatCount(sb.fuelCurrent(), true) + " / " + MiningHudOverlay.formatCount(sb.fuelMax(), true)
-                    : (sb.miningSpread() >= 0 ? "Spread ▚" + MiningHudOverlay.formatStat(sb.miningSpread(), false) : "—");
-            drawStatCard(graphics, font, x + halfW + 6, y + 117, width - halfW - 6, 33,
+                    ? MiningHudOverlay.formatCount(sb.fuelCurrent(), true) + "/" + MiningHudOverlay.formatCount(sb.fuelMax(), true)
+                    : (sb.miningSpread() >= 0 ? "▚" + MiningHudOverlay.formatStat(sb.miningSpread(), false) : "—");
+            drawStatCard(graphics, font, x + thirdW + 6, y + 117, thirdW, 33,
                     sb.fuelCurrent() >= 0 ? "Paliwo Drilla" : "Mining Spread", fuelText, 0xFF86EFAC);
+
+            long activeSec = snap.activeMiningTimeMs() / 1_000L;
+            String timeOrChest = sb.sessionPowderChests() > 0
+                    ? sb.sessionPowderChests() + " chestów"
+                    : String.format(Locale.ROOT, "%dm %02ds", activeSec / 60L, activeSec % 60L);
+            drawStatCard(graphics, font, x + (thirdW + 6) * 2, y + 117, width - (thirdW + 6) * 2, 33,
+                    sb.sessionPowderChests() > 0 ? "Powder Chests" : "Aktywny czas", timeOrChest, ACCENT_CYAN);
 
             // Row 5: Powders
             drawStatCard(graphics, font, x, y + 156, thirdW, 33, "Mithril Powder",
@@ -864,6 +988,18 @@ public final class MiningTrackerGuiScreen extends Screen {
                     sb.gemstonePowder() >= 0 ? MiningHudOverlay.formatCount(sb.gemstonePowder(), true) : "—", 0xFFF472B6);
             drawStatCard(graphics, font, x + (thirdW + 6) * 2, y + 156, width - (thirdW + 6) * 2, 33, "Glacite Powder",
                     sb.glacitePowder() >= 0 ? MiningHudOverlay.formatCount(sb.glacitePowder(), true) : "—", 0xFF60A5FA);
+
+            // Row 6: Commissions & Cold/Heat/Event
+            String commSummary = sb.activeCommissions().isEmpty()
+                    ? "Brak danych (/widgets)"
+                    : String.join(" | ", sb.activeCommissions());
+            drawStatCard(graphics, font, x, y + 195, halfW, 33, "Zlecenia (Commissions)", commSummary, 0xFF93C5FD);
+
+            String envSummary = !sb.lobbyEvent().isEmpty()
+                    ? sb.lobbyEvent()
+                    : (!Double.isNaN(sb.cold()) ? "Cold: " + MiningHudOverlay.formatStat(sb.cold(), false) + "❄"
+                    : (!Double.isNaN(sb.heat()) && sb.heat() > 0 ? "Heat: " + MiningHudOverlay.formatStat(sb.heat(), false) + "♨" : "Brak eventu"));
+            drawStatCard(graphics, font, x + halfW + 6, y + 195, width - halfW - 6, 33, "Lobby / Temperatura", envSummary, 0xFFFDE047);
         }
 
         private void drawStatCard(GuiGraphicsExtractor graphics, Font font, int x, int y, int w, int h, String label, String value, int valueColor) {

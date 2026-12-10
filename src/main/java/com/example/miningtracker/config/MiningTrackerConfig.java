@@ -32,6 +32,7 @@ public final class MiningTrackerConfig {
 
     private static MiningTrackerConfig instance;
 
+    // General & HUD appearance
     private boolean hudEnabled = true;
     private int hudX = 10;
     private int hudY = 10;
@@ -39,18 +40,34 @@ public final class MiningTrackerConfig {
     private boolean textShadow = true;
     private boolean drawBackground = true;
     private boolean compactNumbers = false;
+    private boolean compactHudStyle = false;
+    private boolean showStatsOnlyWithTool = false;
+
+    // Mining & AFK tracking
     private int idleThresholdMs = 5_000;
     private boolean requireMiningTool = false;
     private boolean hypixelMode = true;
     private boolean countMiningSpread = true;
 
-    // Ability cooldown modifiers (Drill + Sky Mall)
+    // Ability cooldown modifiers & alerts
     private int drillAbilityCooldownPct = 10;
     private boolean skyMallCooldownEnabled = true;
+    private boolean balPetCooldownEnabled = false;
+    private int extraCooldownReductionPct = 0;
     private boolean additiveCooldownStacking = false;
+    private boolean autoCalibrateCooldown = true;
     private int pickobulusBaseCooldownSec = 50;
+    private boolean abilityReadySound = true;
+    private int lowFuelThresholdPct = 15;
+    private int highColdThreshold = 75;
+    private boolean event2xPowderAlert = true;
 
-    // HUD visibility toggles
+    // Profits, Pristine & Chests
+    private boolean trackPristineAndCoins = true;
+    private int flawedGemstonePrice = 240;
+    private boolean trackPowderChests = true;
+
+    // HUD line visibility toggles
     private boolean showSession = true;
     private boolean showBph = true;
     private boolean showTotal = true;
@@ -62,7 +79,11 @@ public final class MiningTrackerConfig {
     private boolean showDrillInfo = true;
     private boolean showPowders = true;
     private boolean showSackGemstones = true;
+    private boolean showPristineCoins = true;
     private boolean showAbility = true;
+    private boolean showCommissions = true;
+    private boolean showLobbyEvents = true;
+    private boolean showPowderChests = false;
     private boolean showHeatCold = true;
 
     private MiningTrackerConfig() {
@@ -123,7 +144,11 @@ public final class MiningTrackerConfig {
         }
         idleThresholdMs = Math.max(MIN_IDLE_THRESHOLD_MS, Math.min(MAX_IDLE_THRESHOLD_MS, idleThresholdMs));
         drillAbilityCooldownPct = Math.max(0, Math.min(35, drillAbilityCooldownPct));
+        extraCooldownReductionPct = Math.max(-25, Math.min(35, extraCooldownReductionPct));
         pickobulusBaseCooldownSec = Math.max(40, Math.min(60, pickobulusBaseCooldownSec));
+        lowFuelThresholdPct = Math.max(0, Math.min(50, lowFuelThresholdPct));
+        highColdThreshold = Math.max(0, Math.min(95, highColdThreshold));
+        flawedGemstonePrice = Math.max(100, Math.min(5_000, flawedGemstonePrice));
     }
 
     public synchronized boolean isHudEnabled() { return hudEnabled; }
@@ -147,6 +172,12 @@ public final class MiningTrackerConfig {
     public synchronized boolean isCompactNumbers() { return compactNumbers; }
     public synchronized void setCompactNumbers(boolean compactNumbers) { this.compactNumbers = compactNumbers; }
 
+    public synchronized boolean isCompactHudStyle() { return compactHudStyle; }
+    public synchronized void setCompactHudStyle(boolean compactHudStyle) { this.compactHudStyle = compactHudStyle; }
+
+    public synchronized boolean isShowStatsOnlyWithTool() { return showStatsOnlyWithTool; }
+    public synchronized void setShowStatsOnlyWithTool(boolean showStatsOnlyWithTool) { this.showStatsOnlyWithTool = showStatsOnlyWithTool; }
+
     public synchronized int getIdleThresholdMs() { return idleThresholdMs; }
     public synchronized void setIdleThresholdMs(int idleThresholdMs) { this.idleThresholdMs = Math.max(MIN_IDLE_THRESHOLD_MS, Math.min(MAX_IDLE_THRESHOLD_MS, idleThresholdMs)); }
 
@@ -165,11 +196,41 @@ public final class MiningTrackerConfig {
     public synchronized boolean isSkyMallCooldownEnabled() { return skyMallCooldownEnabled; }
     public synchronized void setSkyMallCooldownEnabled(boolean enabled) { this.skyMallCooldownEnabled = enabled; }
 
+    public synchronized boolean isBalPetCooldownEnabled() { return balPetCooldownEnabled; }
+    public synchronized void setBalPetCooldownEnabled(boolean enabled) { this.balPetCooldownEnabled = enabled; }
+
+    public synchronized int getExtraCooldownReductionPct() { return extraCooldownReductionPct; }
+    public synchronized void setExtraCooldownReductionPct(int pct) { this.extraCooldownReductionPct = Math.max(-25, Math.min(35, pct)); }
+
     public synchronized boolean isAdditiveCooldownStacking() { return additiveCooldownStacking; }
     public synchronized void setAdditiveCooldownStacking(boolean additive) { this.additiveCooldownStacking = additive; }
 
+    public synchronized boolean isAutoCalibrateCooldown() { return autoCalibrateCooldown; }
+    public synchronized void setAutoCalibrateCooldown(boolean autoCalibrate) { this.autoCalibrateCooldown = autoCalibrate; }
+
     public synchronized int getPickobulusBaseCooldownSec() { return pickobulusBaseCooldownSec; }
     public synchronized void setPickobulusBaseCooldownSec(int sec) { this.pickobulusBaseCooldownSec = Math.max(40, Math.min(60, sec)); }
+
+    public synchronized boolean isAbilityReadySound() { return abilityReadySound; }
+    public synchronized void setAbilityReadySound(boolean abilityReadySound) { this.abilityReadySound = abilityReadySound; }
+
+    public synchronized int getLowFuelThresholdPct() { return lowFuelThresholdPct; }
+    public synchronized void setLowFuelThresholdPct(int pct) { this.lowFuelThresholdPct = Math.max(0, Math.min(50, pct)); }
+
+    public synchronized int getHighColdThreshold() { return highColdThreshold; }
+    public synchronized void setHighColdThreshold(int threshold) { this.highColdThreshold = Math.max(0, Math.min(95, threshold)); }
+
+    public synchronized boolean isEvent2xPowderAlert() { return event2xPowderAlert; }
+    public synchronized void setEvent2xPowderAlert(boolean enabled) { this.event2xPowderAlert = enabled; }
+
+    public synchronized boolean isTrackPristineAndCoins() { return trackPristineAndCoins; }
+    public synchronized void setTrackPristineAndCoins(boolean enabled) { this.trackPristineAndCoins = enabled; }
+
+    public synchronized int getFlawedGemstonePrice() { return flawedGemstonePrice; }
+    public synchronized void setFlawedGemstonePrice(int price) { this.flawedGemstonePrice = Math.max(100, Math.min(5_000, price)); }
+
+    public synchronized boolean isTrackPowderChests() { return trackPowderChests; }
+    public synchronized void setTrackPowderChests(boolean enabled) { this.trackPowderChests = enabled; }
 
     public synchronized boolean isShowSession() { return showSession; }
     public synchronized void setShowSession(boolean showSession) { this.showSession = showSession; }
@@ -204,8 +265,20 @@ public final class MiningTrackerConfig {
     public synchronized boolean isShowSackGemstones() { return showSackGemstones; }
     public synchronized void setShowSackGemstones(boolean showSackGemstones) { this.showSackGemstones = showSackGemstones; }
 
+    public synchronized boolean isShowPristineCoins() { return showPristineCoins; }
+    public synchronized void setShowPristineCoins(boolean showPristineCoins) { this.showPristineCoins = showPristineCoins; }
+
     public synchronized boolean isShowAbility() { return showAbility; }
     public synchronized void setShowAbility(boolean showAbility) { this.showAbility = showAbility; }
+
+    public synchronized boolean isShowCommissions() { return showCommissions; }
+    public synchronized void setShowCommissions(boolean showCommissions) { this.showCommissions = showCommissions; }
+
+    public synchronized boolean isShowLobbyEvents() { return showLobbyEvents; }
+    public synchronized void setShowLobbyEvents(boolean showLobbyEvents) { this.showLobbyEvents = showLobbyEvents; }
+
+    public synchronized boolean isShowPowderChests() { return showPowderChests; }
+    public synchronized void setShowPowderChests(boolean showPowderChests) { this.showPowderChests = showPowderChests; }
 
     public synchronized boolean isShowHeatCold() { return showHeatCold; }
     public synchronized void setShowHeatCold(boolean showHeatCold) { this.showHeatCold = showHeatCold; }
