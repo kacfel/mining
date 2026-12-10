@@ -1,6 +1,7 @@
 package com.example.miningtracker.hud;
 
 import com.example.miningtracker.config.MiningTrackerConfig;
+import com.example.miningtracker.skyblock.MiningRouteManager;
 import com.example.miningtracker.tracking.MiningTrackerManager;
 import com.example.miningtracker.tracking.SkyblockMiningStats;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
@@ -150,9 +151,28 @@ public final class MiningHudOverlay implements HudElement {
         boolean compact = config.isCompactNumbers();
         boolean compactStyle = config.isCompactHudStyle();
 
+        if (!sb.activeAlertBanner().isEmpty()) {
+            addLine("★ " + sb.activeAlertBanner() + " ★", COLOR_GOLD);
+        }
+
         if (config.isShowLobbyEvents() && !sb.lobbyEvent().isEmpty()) {
-            int evtColor = sb.doublePowderActive() ? 0xFFFDE047 : ACCENT_COLOR;
+            int evtColor = sb.doublePowderActive() ? COLOR_GOLD : ACCENT_COLOR;
             addLine("EVENT: " + sb.lobbyEvent().toUpperCase(Locale.ROOT), evtColor);
+        }
+
+        if (config.isShowWindDirection() && !sb.windDirection().isEmpty()) {
+            if (sb.facingWind()) {
+                addLine("Wiatr (" + sb.windDirection() + "): OK (+600 Speed)", COLOR_TEMPO);
+            } else {
+                addLine("Wiatr: Obróć się -> " + sb.windDirection(), COLOR_SPEED);
+            }
+        }
+
+        if (config.isShowLobbyDay()
+                && sb.lobbyDay() >= 0
+                && sb.areaName().toLowerCase(Locale.ROOT).contains("hollows")) {
+            int dayColor = sb.lobbyDay() >= 11 ? COLOR_ALERT_RED : (sb.lobbyDay() >= 8 ? COLOR_SPEED : 0xFFCBD5E1);
+            addLine("Lobby: Dzień " + sb.lobbyDay(), dayColor);
         }
 
         if (config.isShowSession()) {
@@ -249,7 +269,7 @@ public final class MiningHudOverlay implements HudElement {
 
             if (config.isShowPristineCoins() && config.isTrackPristineAndCoins()
                     && (sb.sessionPristineProcs() > 0L || mining.sessionSackGemstonesGained() > 0L)) {
-                double estimatedCoins = computeSessionCoins(mining, sb, config.getFlawedGemstonePrice());
+                double estimatedCoins = SkyblockMiningStats.computeSessionCoins(mining, sb, config);
                 String line = "Zysk: " + formatCount(Math.round(estimatedCoins), true) + "c";
                 if (mining.warmupComplete() && mining.activeMiningTimeMs() > 0L) {
                     double coinsPerHour = (estimatedCoins / (double) mining.activeMiningTimeMs()) * 3_600_000.0;
@@ -280,13 +300,29 @@ public final class MiningHudOverlay implements HudElement {
                 }
             }
 
+            if (config.isShowMineshaftCounter() && sb.areaName().toLowerCase(Locale.ROOT).contains("glacite")) {
+                String msLine = "Mineshaft: " + sb.blocksSinceMineshaft() + " bloków";
+                if (sb.sessionMineshaftsFound() > 0) {
+                    msLine += " (znalezione: " + sb.sessionMineshaftsFound() + ")";
+                }
+                addLine(msLine, 0xFF7DD3FC);
+            }
+
             if (config.isShowPowderChests() && config.isTrackPowderChests() && sb.sessionPowderChests() > 0L) {
                 String chestLine = "Skrzynki: " + sb.sessionPowderChests();
                 if (mining.warmupComplete() && mining.activeMiningTimeMs() > 0L) {
                     double cph = (sb.sessionPowderChests() / (double) mining.activeMiningTimeMs()) * 3_600_000.0;
                     chestLine += " (~" + Math.round(cph) + "/h)";
                 }
-                addLine(chestLine, 0xFFFDE047);
+                addLine(chestLine, COLOR_GOLD);
+            }
+
+            if (config.isShowRouteStatus() && config.isRouteEnabled()) {
+                MiningRouteManager.RouteSnapshot route = MiningRouteManager.getInstance().getSnapshot();
+                if (!route.waypoints().isEmpty()) {
+                    MiningRouteManager.RouteWaypoint activeWp = route.waypoints().get(route.activeIndex());
+                    addLine("Trasa: " + activeWp.name() + " (" + (route.activeIndex() + 1) + "/" + route.waypoints().size() + ")", 0xFF4ADE80);
+                }
             }
 
             if (config.isShowCommissions() && !sb.activeCommissions().isEmpty()) {
@@ -299,7 +335,12 @@ public final class MiningHudOverlay implements HudElement {
             if (config.isShowHeatCold()) {
                 if (!Double.isNaN(sb.cold())) {
                     int coldColor = Math.abs(sb.cold()) >= config.getHighColdThreshold() ? COLOR_ALERT_RED : COLOR_THERMAL;
-                    addLine("Cold: " + formatStat(sb.cold(), false) + "❄", coldColor);
+                    String coldLine = "Cold: " + formatStat(sb.cold(), false) + "❄";
+                    if (config.isShowColdFreezeTimer() && sb.coldFreezeSecondsRemaining() > 0L) {
+                        long s = sb.coldFreezeSecondsRemaining();
+                        coldLine += String.format(Locale.ROOT, " (zamarz. ~%dm %02ds)", s / 60L, s % 60L);
+                    }
+                    addLine(coldLine, coldColor);
                 } else if (!Double.isNaN(sb.heat()) && sb.heat() > 0) {
                     addLine("Heat: " + formatStat(sb.heat(), false) + "♨", 0xFFF97316);
                 }
@@ -333,16 +374,6 @@ public final class MiningHudOverlay implements HudElement {
         if (!line.isEmpty()) {
             addLine(line.toString(), COLOR_SPEED);
         }
-    }
-
-    public static double computeSessionCoins(
-            MiningTrackerManager.Snapshot mining,
-            SkyblockMiningStats.Snapshot sb,
-            int flawedPrice
-    ) {
-        double fromPristine = sb.sessionPristineFlawedCount() * (double) flawedPrice;
-        double fromSacks = (mining.sessionSackGemstonesGained() / 80.0) * flawedPrice;
-        return Math.max(fromPristine, fromSacks);
     }
 
     private void addLine(String text, int color) {

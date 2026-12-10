@@ -2,6 +2,9 @@ package com.example.miningtracker.config;
 
 import com.example.miningtracker.hud.HudEditorScreen;
 import com.example.miningtracker.hud.MiningHudOverlay;
+import com.example.miningtracker.skyblock.BazaarPriceService;
+import com.example.miningtracker.skyblock.MiningRouteManager;
+import com.example.miningtracker.storage.SessionHistoryStorage;
 import com.example.miningtracker.tracking.MiningTrackerManager;
 import com.example.miningtracker.tracking.SkyblockMiningStats;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -13,7 +16,9 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -21,7 +26,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Sleek 5-tab dark-slate configuration GUI inspired by IQ Mod / modern Hypixel SkyBlock addons.
+ * Sleek 6-tab dark-slate configuration GUI inspired by IQ Mod / modern Hypixel SkyBlock addons.
  */
 public final class MiningTrackerGuiScreen extends Screen {
     private static final int BG_WINDOW = 0xEB0E1118;
@@ -38,7 +43,7 @@ public final class MiningTrackerGuiScreen extends Screen {
     private static final int DANGER_RED = 0xFFEF4444;
     private static final int DANGER_RED_DARK = 0xFF7F1D1D;
 
-    private static final int SIDEBAR_WIDTH = 148;
+    private static final int SIDEBAR_WIDTH = 152;
     private static final int HEADER_HEIGHT = 34;
 
     private final Screen parent;
@@ -50,6 +55,7 @@ public final class MiningTrackerGuiScreen extends Screen {
     private double scrollOffset = 0.0;
     private int maxScroll = 0;
     private boolean confirmTotalReset = false;
+    private String routeFeedback = "";
 
     private final List<OptionEntry> currentEntries = new ArrayList<>();
     private SliderEntry activeSlider = null;
@@ -74,11 +80,11 @@ public final class MiningTrackerGuiScreen extends Screen {
     }
 
     private int winW() {
-        return Math.min(540, Math.max(370, this.width - 36));
+        return Math.min(555, Math.max(380, this.width - 32));
     }
 
     private int winH() {
-        return Math.min(345, Math.max(230, this.height - 36));
+        return Math.min(360, Math.max(250, this.height - 32));
     }
 
     private int winX() {
@@ -176,23 +182,29 @@ public final class MiningTrackerGuiScreen extends Screen {
                 currentEntries.add(toggleHudLine("Mining Speed (⸕)", "Odczytuje aktualny Mining Speed z Tab List (/widgets).", config::isShowMiningSpeed, config::setShowMiningSpeed));
                 currentEntries.add(toggleHudLine("Mining Fortune (☘)", "Odczytuje aktualny Mining Fortune z Tab List (/widgets).", config::isShowMiningFortune, config::setShowMiningFortune));
                 currentEntries.add(toggleHudLine("Pristine (✧)", "Odczytuje aktualny Pristine z Tab List (/widgets).", config::isShowPristine, config::setShowPristine));
-                currentEntries.add(toggleHudLine("Sub-Fortuny", "Ore / Gemstone / Block / Dwarven Metal Fortune (gdy wykryte).", config::isShowSubFortunes, config::setShowSubFortunes));
+                currentEntries.add(toggleHudLine("Sub-Fortuny", "Ore / Gemstone / Block / Dwarven Metal Fortune.", config::isShowSubFortunes, config::setShowSubFortunes));
                 currentEntries.add(toggleHudLine("Mining & Gemstone Spread", "Wartość Mining Spread oraz Gemstone Spread z Tab List.", config::isShowSpread, config::setShowSpread));
                 currentEntries.add(toggleHudLine("Paliwo Drilla & BP", "Pozostałe paliwo drilla oraz Breaking Power z narzędzia.", config::isShowDrillInfo, config::setShowDrillInfo));
-                currentEntries.add(toggleHudLine("Gemy w Sackach", "Łączna ilość gemstonów w Gemstone Sack (synchronizacja w /sacks).", config::isShowSackGemstones, config::setShowSackGemstones));
-                currentEntries.add(toggleHudLine("Zysk Coins/h & Proce Pristine", "Szacowany zarobek sesji i liczba proców Pristine.", config::isShowPristineCoins, config::setShowPristineCoins));
+                currentEntries.add(toggleHudLine("Gemy w Sackach", "Łączna ilość gemstonów w Gemstone Sack (/sacks).", config::isShowSackGemstones, config::setShowSackGemstones));
+                currentEntries.add(toggleHudLine("Zysk Coins/h & Proce Pristine", "Zarobek z Bazaar API i liczba proców Pristine.", config::isShowPristineCoins, config::setShowPristineCoins));
                 currentEntries.add(toggleHudLine("Pickaxe Ability & Cooldown", "Aktywna zdolność kilofa oraz dokładne odliczanie.", config::isShowAbility, config::setShowAbility));
-                currentEntries.add(toggleHudLine("Powdery (+zysk i /h)", "Mithril / Gemstone / Glacite Powder + zysk/h.", config::isShowPowders, config::setShowPowders));
+                currentEntries.add(toggleHudLine("Powdery (+zysk i /h)", "Mithril / Gemstone / Glacite Powder + przyrost/h.", config::isShowPowders, config::setShowPowders));
+                currentEntries.add(toggleHudLine("Wiek Lobby (Dzień CH)", "Wyświetla aktualny dzień serwera w Crystal Hollows.", config::isShowLobbyDay, config::setShowLobbyDay));
+                currentEntries.add(toggleHudLine("Licznik Mineshaftów (Glacite)", "Bloki wykopane od ostatniego Glacite Mineshaftu.", config::isShowMineshaftCounter, config::setShowMineshaftCounter));
+                currentEntries.add(toggleHudLine("Status Trasy 3D", "Pokazuje nazwę aktywnego waypointa trasy (np. 3/18).", config::isShowRouteStatus, config::setShowRouteStatus));
                 currentEntries.add(toggleHudLine("Powder Chests (CH)", "Liczba otwartych skrzynek w Crystal Hollows.", config::isShowPowderChests, config::setShowPowderChests));
                 currentEntries.add(toggleHudLine("Zlecenia (Commissions)", "Aktywne zlecenia z Tab List (/widgets).", config::isShowCommissions, config::setShowCommissions));
-                currentEntries.add(toggleHudLine("Eventy Lobby (2x Powder)", "Aktywny event lobby (np. 2x Powder, Gone with the Wind).", config::isShowLobbyEvents, config::setShowLobbyEvents));
+                currentEntries.add(toggleHudLine("Eventy Lobby (2x Powder)", "Aktywny event lobby (2x Powder, Gone with the Wind).", config::isShowLobbyEvents, config::setShowLobbyEvents));
+                currentEntries.add(toggleHudLine("Kierunek wiatru (GWTW)", "Wskaźnik czy patrzysz w stronę wiatru (+600 Speed).", config::isShowWindDirection, config::setShowWindDirection));
                 currentEntries.add(toggleHudLine("Cold / Heat", "Poziom Cold (Glacite Tunnels) lub Heat (Magma Fields).", config::isShowHeatCold, config::setShowHeatCold));
+                currentEntries.add(toggleHudLine("Timer zamarznięcia (Cold)", "Szacowany czas do osiągnięcia -100❄ w Glacite.", config::isShowColdFreezeTimer, config::setShowColdFreezeTimer));
             }
             case ABILITY_ALERTS -> {
                 currentEntries.add(new DynamicInfoBannerEntry(() -> String.format(
                         Locale.ROOT,
-                        "Efektywny CD (Mining Speed Boost): %.1fs | Użyj raz lub otwórz /widgets, aby skalibrować automatycznie.",
-                        skyblockStats.getEffectiveCooldownSeconds("Mining Speed Boost")
+                        "Efektywny CD (Mining Speed Boost): %.1fs | Auto-kalibracja: %s",
+                        skyblockStats.getEffectiveCooldownSeconds("Mining Speed Boost"),
+                        config.isAutoCalibrateCooldown() ? "WŁ." : "WYŁ."
                 )));
                 currentEntries.add(new IntSliderEntry(
                         "Redukcja z Drilla (%)",
@@ -213,7 +225,7 @@ public final class MiningTrackerGuiScreen extends Screen {
                 ));
                 currentEntries.add(new ToggleEntry(
                         "Bal Pet (-10% Ability Cooldown)",
-                        "Uwzględnia perk Chimney z Bal Peta (np. Drill 10% + Sky Mall 20% + Bal 10% = ~78s).",
+                        "Uwzględnia perk Chimney z Bal Peta (np. 10% + 20% + 10% = ~78s).",
                         config::isBalPetCooldownEnabled,
                         val -> {
                             config.setBalPetCooldownEnabled(val);
@@ -279,17 +291,66 @@ public final class MiningTrackerGuiScreen extends Screen {
                         config::isEvent2xPowderAlert,
                         config::setEvent2xPowderAlert
                 ));
+                currentEntries.add(new ToggleEntry(
+                        "Alerty rzadkich spawnów (Goblin/Scatha/Shaft)",
+                        "Baner + dźwięk przy Golden Goblinie, Worm/Scatha, Grotto i Mineshaft.",
+                        config::isRareSpawnAlerts,
+                        config::setRareSpawnAlerts
+                ));
             }
             case SKYBLOCK_PROFITS -> {
+                currentEntries.add(new DynamicInfoBannerEntry(() ->
+                        "Hypixel Bazaar API: " + BazaarPriceService.getInstance().getStatusText()
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Automatyczne ceny z Bazaar API",
+                        "Pobiera na żywo ceny wszystkich 12 gemstonów z publicznego API Hypixela.",
+                        config::isUseBazaarPrices,
+                        val -> {
+                            config.setUseBazaarPrices(val);
+                            if (val) BazaarPriceService.getInstance().refreshAsync();
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Bazaar: używaj Sell Offer zamiast Instant Sell",
+                        "OFF = cena natychmiastowej sprzedaży, ON = cena zlecenia sprzedaży.",
+                        config::isBazaarUseSellOffer,
+                        val -> {
+                            config.setBazaarUseSellOffer(val);
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new ButtonEntry(
+                        "Odśwież ceny Bazaar teraz",
+                        "Natychmiast pobiera aktualne ceny z api.hypixel.net.",
+                        () -> "Pobierz ceny",
+                        () -> false,
+                        () -> BazaarPriceService.getInstance().refreshAsync()
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Śledzenie Pristine & Coins/h",
+                        "Zlicza komunikaty PRISTINE! per typ gemstonu oraz zarobek na godzinę.",
+                        config::isTrackPristineAndCoins,
+                        config::setTrackPristineAndCoins
+                ));
+                currentEntries.add(new IntSliderEntry(
+                        "Cena zapasowa 1 Flawed Gem (Coins)",
+                        "Używana gdy Bazaar API jest wyłączone/offline (domyślnie 240c NPC).",
+                        100, 5_000,
+                        config::getFlawedGemstonePrice,
+                        config::setFlawedGemstonePrice,
+                        c -> c + " c"
+                ));
                 currentEntries.add(new ToggleEntry(
                         "Tryb Hypixel SkyBlock (Custom Mining)",
-                        "Śledzi pakiety serwera: Gemstony, Mithril, Titanium, Hard Stone, Glacite, Umber, Tungsten i rudy.",
+                        "Śledzi pakiety serwera dla wszystkich rud, gemów, mithrilu i kamienia.",
                         config::isHypixelMode,
                         config::setHypixelMode
                 ));
                 currentEntries.add(new ToggleEntry(
                         "Licz Mining Spread / Efficient Miner",
-                        "Zlicza dodatkowe bloki niszczone obok celu (Mole, Mining Spread, Pickobulus).",
+                        "Zlicza dodatkowe bloki niszczone obok celu (Mole, Spread, Pickobulus).",
                         config::isCountMiningSpread,
                         config::setCountMiningSpread
                 ));
@@ -308,31 +369,107 @@ public final class MiningTrackerGuiScreen extends Screen {
                         config::setRequireMiningTool
                 ));
                 currentEntries.add(new ToggleEntry(
-                        "Śledzenie Pristine & Coins/h",
-                        "Zlicza komunikaty PRISTINE! na czacie oraz szacuje zarobek na godzinę.",
-                        config::isTrackPristineAndCoins,
-                        config::setTrackPristineAndCoins
-                ));
-                currentEntries.add(new IntSliderEntry(
-                        "Cena za 1 Flawed Gemstone (Coins)",
-                        "Domyślnie 240 (cena NPC); ustaw cenę Bazaar dla dokładnego Coins/h.",
-                        100, 5_000,
-                        config::getFlawedGemstonePrice,
-                        config::setFlawedGemstonePrice,
-                        c -> c + " c"
-                ));
-                currentEntries.add(new ToggleEntry(
                         "Licznik Powder Chestów (CH)",
                         "Zlicza otwarte skrzynki ze skarbami w Crystal Hollows.",
                         config::isTrackPowderChests,
                         config::setTrackPowderChests
                 ));
+                currentEntries.add(new ToggleEntry(
+                        "Ukryj spam Powder Chestów na czacie",
+                        "Wycisza drobne komunikaty ze skrzynek (licznik nadal je zlicza!).",
+                        config::isHideChestChatSpam,
+                        config::setHideChestChatSpam
+                ));
+            }
+            case ROUTES -> {
+                MiningRouteManager routeMgr = MiningRouteManager.getInstance();
+                currentEntries.add(new DynamicInfoBannerEntry(() -> {
+                    MiningRouteManager.RouteSnapshot rs = routeMgr.getSnapshot();
+                    String base = "Trasa: " + rs.waypoints().size() + " pkt | Markery: " + rs.structureMarkers().size();
+                    return routeFeedback.isEmpty() ? base : routeFeedback;
+                }));
+                currentEntries.add(new ToggleEntry(
+                        "Renderuj trasę 3D w świecie",
+                        "Pokazuje boxy waypointów, etykiety i linie prowadzące (Coleweight).",
+                        config::isRouteEnabled,
+                        val -> {
+                            config.setRouteEnabled(val);
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Auto-przejście do kolejnego punktu",
+                        "Automatycznie zaznacza następny waypoint po podejściu / Etherwarpie.",
+                        config::isRouteAutoAdvance,
+                        config::setRouteAutoAdvance
+                ));
+                currentEntries.add(new FloatSliderEntry(
+                        "Promień zaliczenia waypointa",
+                        "Odległość (w blokach), po której punkt trasy przechodzi dalej.",
+                        1.5f, 8.0f, 0.5f,
+                        config::getRouteAdvanceRadius,
+                        config::setRouteAdvanceRadius,
+                        r -> String.format(Locale.ROOT, "%.1f b", r)
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Linia od gracza do aktywnego punktu",
+                        "Rysuje zieloną linię od Ciebie do aktualnego waypointa trasy.",
+                        config::isRoutePlayerLine,
+                        config::setRoutePlayerLine
+                ));
+                currentEntries.add(new ButtonEntry(
+                        "Importuj trasę ze schowka",
+                        "Obsługuje JSON (Coleweight/SkyHanni), Base64 (Skytils) oraz listy XYZ.",
+                        () -> "Importuj (Ctrl+V)",
+                        () -> false,
+                        () -> {
+                            int count = routeMgr.importFromClipboard();
+                            routeFeedback = count > 0
+                                    ? "Zaimportowano " + count + " punktów trasy!"
+                                    : "Schowek nie zawiera poprawnej trasy.";
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new ButtonEntry(
+                        "Dodaj punkt pod stopami",
+                        "Dodaje blok, na którym stoisz, na koniec bieżącej trasy.",
+                        () -> "Dodaj punkt",
+                        () -> false,
+                        () -> {
+                            routeMgr.addWaypointAtPlayer(Minecraft.getInstance().player, null);
+                            routeFeedback = "Dodano punkt! Razem: " + routeMgr.getSnapshot().waypoints().size();
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new ButtonEntry(
+                        "Następny punkt trasy",
+                        "Ręcznie przełącza wskaźnik na kolejny waypoint (lub /mt route next).",
+                        () -> "Następny",
+                        () -> false,
+                        () -> {
+                            routeMgr.nextWaypoint();
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new ButtonEntry(
+                        "Wyczyść trasę i markery",
+                        "Usuwa załadowaną trasę oraz znaczniki z Wishing Compassa (/mt compass).",
+                        () -> "Wyczyść trasę",
+                        () -> false,
+                        () -> {
+                            routeMgr.clearRoute();
+                            routeMgr.clearStructureMarkers();
+                            routeFeedback = "Wyczyszczono trasę i markery.";
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
                 currentEntries.add(new DynamicInfoBannerEntry(() ->
-                        "Wskazówka: aby widzieć Speed/Fortune/Pristine/Powders/Ability, włącz je na Hypixelu w /widgets."
+                        "Wishing Compass: użyj kompasu, spójrz w ślad cząsteczek i wpisz /mt compass (2 razy z różnych miejsc)."
                 ));
             }
             case STATS -> {
                 currentEntries.add(new StatsOverviewEntry(manager, skyblockStats, config));
+                currentEntries.add(new SessionHistoryEntry());
                 currentEntries.add(new ButtonEntry(
                         "Resetuj kalibrację cooldownu",
                         "Czyści automatycznie zapamiętane czasy odnowienia z serwera.",
@@ -345,7 +482,7 @@ public final class MiningTrackerGuiScreen extends Screen {
                 ));
                 currentEntries.add(new ButtonEntry(
                         "Resetuj bieżącą sesję",
-                        "Zeruje bloki sesji, BPH, Pristine, skrzynki i przyrost powderów/gemów.",
+                        "Zapisuje sesję do historii i zeruje liczniki sesyjne oraz BPH.",
                         () -> "Resetuj sesję",
                         () -> false,
                         () -> {
@@ -402,21 +539,21 @@ public final class MiningTrackerGuiScreen extends Screen {
         graphics.text(this.font, "TRACKER", wx + 14 + this.font.width("MINING "), wy + 12, TEXT_PRIMARY, true);
         graphics.text(this.font, "26.2 • SKYBLOCK", wx + 14, wy + 24, TEXT_MUTED, false);
 
-        int tabY = wy + 46;
+        int tabY = wy + 44;
         for (Tab tab : Tab.values()) {
             boolean selected = (tab == activeTab);
-            boolean hovered = isInRect(mouseX, mouseY, wx + 8, tabY, SIDEBAR_WIDTH - 16, 25);
+            boolean hovered = isInRect(mouseX, mouseY, wx + 8, tabY, SIDEBAR_WIDTH - 16, 23);
 
             if (selected) {
-                graphics.fill(wx + 8, tabY, wx + SIDEBAR_WIDTH - 8, tabY + 25, 0xFF192236);
-                graphics.fill(wx + 8, tabY + 3, wx + 11, tabY + 22, ACCENT_CYAN);
+                graphics.fill(wx + 8, tabY, wx + SIDEBAR_WIDTH - 8, tabY + 23, 0xFF192236);
+                graphics.fill(wx + 8, tabY + 3, wx + 11, tabY + 20, ACCENT_CYAN);
             } else if (hovered) {
-                graphics.fill(wx + 8, tabY, wx + SIDEBAR_WIDTH - 8, tabY + 25, 0xFF121622);
+                graphics.fill(wx + 8, tabY, wx + SIDEBAR_WIDTH - 8, tabY + 23, 0xFF121622);
             }
 
             int textColor = selected ? TEXT_PRIMARY : (hovered ? 0xFFE2E8F0 : TEXT_MUTED);
-            graphics.text(this.font, tab.label, wx + 18, tabY + 8, textColor, false);
-            tabY += 29;
+            graphics.text(this.font, tab.label, wx + 18, tabY + 7, textColor, false);
+            tabY += 26;
         }
 
         int editorBtnX = wx + 10;
@@ -496,16 +633,17 @@ public final class MiningTrackerGuiScreen extends Screen {
             return true;
         }
 
-        int tabY = wy + 46;
+        int tabY = wy + 44;
         for (Tab tab : Tab.values()) {
-            if (isInRect(mx, my, wx + 8, tabY, SIDEBAR_WIDTH - 16, 25)) {
+            if (isInRect(mx, my, wx + 8, tabY, SIDEBAR_WIDTH - 16, 23)) {
                 if (activeTab != tab) {
                     activeTab = tab;
+                    routeFeedback = "";
                     rebuildTabEntries();
                 }
                 return true;
             }
-            tabY += 29;
+            tabY += 26;
         }
 
         int contentX = wx + SIDEBAR_WIDTH + 12;
@@ -599,8 +737,9 @@ public final class MiningTrackerGuiScreen extends Screen {
         GENERAL("Ogólne & HUD", "Wygląd, styl i pozycja nakładki HUD"),
         HUD_LINES("Linie HUD", "Wybierz statystyki widoczne na ekranie"),
         ABILITY_ALERTS("Ability & Alerty", "Redukcje cooldownów (Drill + Sky Mall + Bal) i alerty"),
-        SKYBLOCK_PROFITS("SkyBlock & Zyski", "Custom Mining, AFK, Pristine, Chests i Coins/h"),
-        STATS("Statystyki & Reset", "Pełny podgląd na żywo i zerowanie liczników");
+        SKYBLOCK_PROFITS("SkyBlock & Zyski", "Bazaar API, Custom Mining, Pristine, Chests i AFK"),
+        ROUTES("Trasy & Eksploracja", "Trasy 3D (Coleweight) oraz Wishing Compass"),
+        STATS("Statystyki & Historia", "Podgląd na żywo, historia sesji i reset");
 
         final String label;
         final String title;
@@ -905,6 +1044,50 @@ public final class MiningTrackerGuiScreen extends Screen {
         }
     }
 
+    private static final class SessionHistoryEntry implements OptionEntry {
+        private static final SimpleDateFormat TIME_FMT = new SimpleDateFormat("dd.MM HH:mm", Locale.ROOT);
+
+        @Override
+        public int height() {
+            List<SessionHistoryStorage.SessionRecord> recent = SessionHistoryStorage.getInstance().getRecent(5);
+            return recent.isEmpty() ? 34 : 26 + recent.size() * 14;
+        }
+
+        @Override
+        public void render(GuiGraphicsExtractor graphics, Font font, int x, int y, int width, int mouseX, int mouseY) {
+            List<SessionHistoryStorage.SessionRecord> recent = SessionHistoryStorage.getInstance().getRecent(5);
+            graphics.fill(x, y, x + width, y + height(), BG_CARD);
+            drawOutline(graphics, x, y, x + width, y + height(), BORDER_SUBTLE);
+
+            graphics.text(font, "Ostatnie sesje (min. 25 bloków)", x + 8, y + 6, ACCENT_CYAN, false);
+            if (recent.isEmpty()) {
+                graphics.text(font, "Brak zapisanych sesji w historii.", x + 8, y + 19, TEXT_MUTED, false);
+                return;
+            }
+            int rowY = y + 20;
+            for (SessionHistoryStorage.SessionRecord r : recent) {
+                String date = TIME_FMT.format(new Date(r.timestampMs));
+                String area = (r.area == null || r.area.isEmpty()) ? "" : " [" + r.area + "]";
+                String line = String.format(
+                        Locale.ROOT,
+                        "%s — %s blk | ~%s | %sc%s",
+                        date,
+                        MiningHudOverlay.formatCount(r.blocksMined, true),
+                        MiningHudOverlay.formatBph(r.bph),
+                        MiningHudOverlay.formatCount(r.coinsEarned, true),
+                        area
+                );
+                graphics.text(font, shorten(font, line, width - 16), x + 8, rowY, 0xFFE2E8F0, false);
+                rowY += 14;
+            }
+        }
+
+        @Override
+        public boolean mouseClicked(int x, int y, int width, double mx, double my) {
+            return false;
+        }
+    }
+
     private static final class StatsOverviewEntry implements OptionEntry {
         private final MiningTrackerManager manager;
         private final SkyblockMiningStats skyblockStats;
@@ -953,15 +1136,15 @@ public final class MiningTrackerGuiScreen extends Screen {
             drawStatCard(graphics, font, x + thirdW + 6, y + 78, thirdW, 33, "Pristine Procs",
                     sb.sessionPristineProcs() + " (✧" + MiningHudOverlay.formatCount(sb.sessionPristineFlawedCount(), true) + ")", 0xFFE879F9);
 
-            double coins = MiningHudOverlay.computeSessionCoins(snap, sb, config.getFlawedGemstonePrice());
+            double coins = SkyblockMiningStats.computeSessionCoins(snap, sb, config);
             String coinsStr = MiningHudOverlay.formatCount(Math.round(coins), true) + "c";
             if (snap.warmupComplete() && snap.activeMiningTimeMs() > 0L && coins > 0) {
                 double cph = (coins / (double) snap.activeMiningTimeMs()) * 3_600_000.0;
                 coinsStr = "~" + MiningHudOverlay.formatCount(Math.round(cph), true) + "/h";
             }
-            drawStatCard(graphics, font, x + (thirdW + 6) * 2, y + 78, width - (thirdW + 6) * 2, 33, "Szac. Zysk", coinsStr, 0xFFFDE047);
+            drawStatCard(graphics, font, x + (thirdW + 6) * 2, y + 78, width - (thirdW + 6) * 2, 33, "Szac. Zysk (Bazaar)", coinsStr, 0xFFFDE047);
 
-            // Row 4: Ability Cooldown, Fuel / Spread, Chests
+            // Row 4: Ability Cooldown, Fuel / Spread, Chests / Mineshafts
             String abilityVal = !sb.abilityStatus().isEmpty()
                     ? sb.abilityStatus()
                     : String.format(Locale.ROOT, "CD %.1fs", sb.effectiveCooldownSec());
@@ -975,11 +1158,14 @@ public final class MiningTrackerGuiScreen extends Screen {
                     sb.fuelCurrent() >= 0 ? "Paliwo Drilla" : "Mining Spread", fuelText, 0xFF86EFAC);
 
             long activeSec = snap.activeMiningTimeMs() / 1_000L;
-            String timeOrChest = sb.sessionPowderChests() > 0
-                    ? sb.sessionPowderChests() + " chestów"
-                    : String.format(Locale.ROOT, "%dm %02ds", activeSec / 60L, activeSec % 60L);
-            drawStatCard(graphics, font, x + (thirdW + 6) * 2, y + 117, width - (thirdW + 6) * 2, 33,
-                    sb.sessionPowderChests() > 0 ? "Powder Chests" : "Aktywny czas", timeOrChest, ACCENT_CYAN);
+            String thirdCardLabel = sb.areaName().toLowerCase(Locale.ROOT).contains("glacite")
+                    ? "Mineshaft"
+                    : (sb.sessionPowderChests() > 0 ? "Powder Chests" : "Aktywny czas");
+            String thirdCardVal = sb.areaName().toLowerCase(Locale.ROOT).contains("glacite")
+                    ? sb.blocksSinceMineshaft() + " blk (" + sb.sessionMineshaftsFound() + ")"
+                    : (sb.sessionPowderChests() > 0 ? sb.sessionPowderChests() + " chestów"
+                    : String.format(Locale.ROOT, "%dm %02ds", activeSec / 60L, activeSec % 60L));
+            drawStatCard(graphics, font, x + (thirdW + 6) * 2, y + 117, width - (thirdW + 6) * 2, 33, thirdCardLabel, thirdCardVal, ACCENT_CYAN);
 
             // Row 5: Powders
             drawStatCard(graphics, font, x, y + 156, thirdW, 33, "Mithril Powder",
@@ -989,7 +1175,7 @@ public final class MiningTrackerGuiScreen extends Screen {
             drawStatCard(graphics, font, x + (thirdW + 6) * 2, y + 156, width - (thirdW + 6) * 2, 33, "Glacite Powder",
                     sb.glacitePowder() >= 0 ? MiningHudOverlay.formatCount(sb.glacitePowder(), true) : "—", 0xFF60A5FA);
 
-            // Row 6: Commissions & Cold/Heat/Event
+            // Row 6: Commissions & Lobby/Day/Cold
             String commSummary = sb.activeCommissions().isEmpty()
                     ? "Brak danych (/widgets)"
                     : String.join(" | ", sb.activeCommissions());
@@ -998,7 +1184,9 @@ public final class MiningTrackerGuiScreen extends Screen {
             String envSummary = !sb.lobbyEvent().isEmpty()
                     ? sb.lobbyEvent()
                     : (!Double.isNaN(sb.cold()) ? "Cold: " + MiningHudOverlay.formatStat(sb.cold(), false) + "❄"
-                    : (!Double.isNaN(sb.heat()) && sb.heat() > 0 ? "Heat: " + MiningHudOverlay.formatStat(sb.heat(), false) + "♨" : "Brak eventu"));
+                    : (sb.lobbyDay() >= 0 && sb.areaName().toLowerCase(Locale.ROOT).contains("hollows")
+                    ? "CH Dzień " + sb.lobbyDay()
+                    : (!Double.isNaN(sb.heat()) && sb.heat() > 0 ? "Heat: " + MiningHudOverlay.formatStat(sb.heat(), false) + "♨" : "Strefa: " + (sb.areaName().isEmpty() ? "—" : sb.areaName()))));
             drawStatCard(graphics, font, x + halfW + 6, y + 195, width - halfW - 6, 33, "Lobby / Temperatura", envSummary, 0xFFFDE047);
         }
 

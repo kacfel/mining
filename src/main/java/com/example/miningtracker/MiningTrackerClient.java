@@ -5,6 +5,10 @@ import com.example.miningtracker.config.MiningTrackerConfig;
 import com.example.miningtracker.config.MiningTrackerGuiScreen;
 import com.example.miningtracker.hud.HudEditorScreen;
 import com.example.miningtracker.hud.MiningHudOverlay;
+import com.example.miningtracker.render.MiningWaypointRenderer;
+import com.example.miningtracker.skyblock.BazaarPriceService;
+import com.example.miningtracker.skyblock.MiningRouteManager;
+import com.example.miningtracker.storage.SessionHistoryStorage;
 import com.example.miningtracker.storage.StatsStorage;
 import com.example.miningtracker.tracking.MiningTrackerManager;
 import com.example.miningtracker.tracking.SkyblockMiningStats;
@@ -56,6 +60,10 @@ public final class MiningTrackerClient implements ClientModInitializer {
         StatsStorage storage = new StatsStorage();
         MiningTrackerManager manager = MiningTrackerManager.initialize(config, storage);
         SkyblockMiningStats skyblockStats = SkyblockMiningStats.getInstance();
+        MiningRouteManager routeManager = MiningRouteManager.getInstance();
+        BazaarPriceService bazaarService = BazaarPriceService.getInstance();
+        SessionHistoryStorage.getInstance();
+
         hudOverlay = new MiningHudOverlay(config, manager, skyblockStats);
 
         openGuiKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
@@ -66,6 +74,7 @@ public final class MiningTrackerClient implements ClientModInitializer {
         ));
 
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, HUD_ELEMENT_ID, hudOverlay);
+        MiningWaypointRenderer.register();
         MiningTrackerCommand.register(config, manager);
 
         UseItemCallback.EVENT.register((player, level, hand) -> {
@@ -77,13 +86,12 @@ public final class MiningTrackerClient implements ClientModInitializer {
             return InteractionResult.PASS;
         });
 
-        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (!overlay) {
-                skyblockStats.onChatMessage(message);
-            }
-        });
+        ClientReceiveMessageEvents.ALLOW_GAME.register(skyblockStats::handleGameMessage);
 
-        ClientLifecycleEvents.CLIENT_STARTED.register(client -> manager.loadFromStorage());
+        ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+            manager.loadFromStorage();
+            bazaarService.tickRefreshIfNeeded();
+        });
         ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
             manager.onWorldJoin();
             skyblockStats.onWorldJoin();
@@ -106,16 +114,20 @@ public final class MiningTrackerClient implements ClientModInitializer {
                 }
             }
 
-            if (client.player != null && client.level != null && client.options.keyAttack.isDown()) {
-                if (client.hitResult instanceof BlockHitResult blockHit
-                        && blockHit.getType() == HitResult.Type.BLOCK) {
-                    manager.recordMiningAttempt(blockHit.getBlockPos());
-                } else {
-                    manager.recordToolSwing(client.player.getMainHandItem());
+            if (client.player != null && client.level != null) {
+                if (client.options.keyAttack.isDown()) {
+                    if (client.hitResult instanceof BlockHitResult blockHit
+                            && blockHit.getType() == HitResult.Type.BLOCK) {
+                        manager.recordMiningAttempt(blockHit.getBlockPos());
+                    } else {
+                        manager.recordToolSwing(client.player.getMainHandItem());
+                    }
                 }
+                routeManager.tick(client.player);
             }
 
             skyblockStats.tick(client);
+            bazaarService.tickRefreshIfNeeded();
             manager.tickAutoSave();
         });
     }

@@ -1,6 +1,7 @@
 package com.example.miningtracker.tracking;
 
 import com.example.miningtracker.config.MiningTrackerConfig;
+import com.example.miningtracker.storage.SessionHistoryStorage;
 import com.example.miningtracker.storage.StatsStorage;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -277,6 +278,7 @@ public final class MiningTrackerManager {
         totalBlocksMined++;
         dirty = true;
         revision++;
+        SkyblockMiningStats.getInstance().onBlockMinedInZone();
     }
 
     public static boolean isMiningTool(ItemStack stack) {
@@ -290,11 +292,30 @@ public final class MiningTrackerManager {
     }
 
     public synchronized void resetSession() {
+        archiveCurrentSessionIfSignificant();
         sessionBlocksMined = 0L;
         activeMiningTimeMs = 0L;
         lastBreakTimestamp = 0L;
         sessionSackGemstonesGained = 0L;
         revision++;
+    }
+
+    private void archiveCurrentSessionIfSignificant() {
+        if (sessionBlocksMined < 25L) {
+            return;
+        }
+        Snapshot snap = getSnapshot();
+        SkyblockMiningStats.Snapshot sb = SkyblockMiningStats.getInstance().getSnapshot();
+        long coins = Math.round(SkyblockMiningStats.computeSessionCoins(snap, sb, config));
+        SessionHistoryStorage.getInstance().addRecord(new SessionHistoryStorage.SessionRecord(
+                System.currentTimeMillis(),
+                snap.activeMiningTimeMs() / 1_000L,
+                snap.sessionBlocksMined(),
+                snap.bph(),
+                coins,
+                sb.sessionPristineProcs(),
+                sb.areaName()
+        ));
     }
 
     public synchronized void resetTotalAndSave() {
@@ -334,6 +355,7 @@ public final class MiningTrackerManager {
     }
 
     public synchronized void shutdown() {
+        archiveCurrentSessionIfSignificant();
         forceSaveSync();
         storage.shutdown();
     }

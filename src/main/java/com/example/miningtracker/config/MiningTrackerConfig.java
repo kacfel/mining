@@ -61,11 +61,21 @@ public final class MiningTrackerConfig {
     private int lowFuelThresholdPct = 15;
     private int highColdThreshold = 75;
     private boolean event2xPowderAlert = true;
+    private boolean rareSpawnAlerts = true;
 
-    // Profits, Pristine & Chests
+    // Profits, Bazaar, Pristine & Chests
     private boolean trackPristineAndCoins = true;
+    private boolean useBazaarPrices = true;
+    private boolean bazaarUseSellOffer = false;
     private int flawedGemstonePrice = 240;
     private boolean trackPowderChests = true;
+    private boolean hideChestChatSpam = false;
+
+    // 3D Mining Routes
+    private boolean routeEnabled = true;
+    private boolean routeAutoAdvance = true;
+    private float routeAdvanceRadius = 3.5f;
+    private boolean routePlayerLine = true;
 
     // HUD line visibility toggles
     private boolean showSession = true;
@@ -83,8 +93,13 @@ public final class MiningTrackerConfig {
     private boolean showAbility = true;
     private boolean showCommissions = true;
     private boolean showLobbyEvents = true;
+    private boolean showLobbyDay = true;
     private boolean showPowderChests = false;
     private boolean showHeatCold = true;
+    private boolean showColdFreezeTimer = true;
+    private boolean showWindDirection = true;
+    private boolean showMineshaftCounter = true;
+    private boolean showRouteStatus = true;
 
     private MiningTrackerConfig() {
     }
@@ -141,6 +156,11 @@ public final class MiningTrackerConfig {
             hudScale = 1.0f;
         } else {
             hudScale = Math.max(MIN_HUD_SCALE, Math.min(MAX_HUD_SCALE, hudScale));
+        }
+        if (Float.isNaN(routeAdvanceRadius) || Float.isInfinite(routeAdvanceRadius)) {
+            routeAdvanceRadius = 3.5f;
+        } else {
+            routeAdvanceRadius = Math.max(1.5f, Math.min(8.0f, routeAdvanceRadius));
         }
         idleThresholdMs = Math.max(MIN_IDLE_THRESHOLD_MS, Math.min(MAX_IDLE_THRESHOLD_MS, idleThresholdMs));
         drillAbilityCooldownPct = Math.max(0, Math.min(35, drillAbilityCooldownPct));
@@ -206,7 +226,7 @@ public final class MiningTrackerConfig {
     public synchronized void setAdditiveCooldownStacking(boolean additive) { this.additiveCooldownStacking = additive; }
 
     public synchronized boolean isAutoCalibrateCooldown() { return autoCalibrateCooldown; }
-    public synchronized void setAutoCalibrateCooldown(boolean autoCalibrate) { this.autoCalibrateCooldown = autoCalibrate; }
+    public synchronized void setAutoCalibrateCooldown(boolean autoCalibrateCooldown) { this.autoCalibrateCooldown = autoCalibrateCooldown; }
 
     public synchronized int getPickobulusBaseCooldownSec() { return pickobulusBaseCooldownSec; }
     public synchronized void setPickobulusBaseCooldownSec(int sec) { this.pickobulusBaseCooldownSec = Math.max(40, Math.min(60, sec)); }
@@ -223,14 +243,38 @@ public final class MiningTrackerConfig {
     public synchronized boolean isEvent2xPowderAlert() { return event2xPowderAlert; }
     public synchronized void setEvent2xPowderAlert(boolean enabled) { this.event2xPowderAlert = enabled; }
 
+    public synchronized boolean isRareSpawnAlerts() { return rareSpawnAlerts; }
+    public synchronized void setRareSpawnAlerts(boolean rareSpawnAlerts) { this.rareSpawnAlerts = rareSpawnAlerts; }
+
     public synchronized boolean isTrackPristineAndCoins() { return trackPristineAndCoins; }
     public synchronized void setTrackPristineAndCoins(boolean enabled) { this.trackPristineAndCoins = enabled; }
+
+    public synchronized boolean isUseBazaarPrices() { return useBazaarPrices; }
+    public synchronized void setUseBazaarPrices(boolean useBazaarPrices) { this.useBazaarPrices = useBazaarPrices; }
+
+    public synchronized boolean isBazaarUseSellOffer() { return bazaarUseSellOffer; }
+    public synchronized void setBazaarUseSellOffer(boolean bazaarUseSellOffer) { this.bazaarUseSellOffer = bazaarUseSellOffer; }
 
     public synchronized int getFlawedGemstonePrice() { return flawedGemstonePrice; }
     public synchronized void setFlawedGemstonePrice(int price) { this.flawedGemstonePrice = Math.max(100, Math.min(5_000, price)); }
 
     public synchronized boolean isTrackPowderChests() { return trackPowderChests; }
     public synchronized void setTrackPowderChests(boolean enabled) { this.trackPowderChests = enabled; }
+
+    public synchronized boolean isHideChestChatSpam() { return hideChestChatSpam; }
+    public synchronized void setHideChestChatSpam(boolean hideChestChatSpam) { this.hideChestChatSpam = hideChestChatSpam; }
+
+    public synchronized boolean isRouteEnabled() { return routeEnabled; }
+    public synchronized void setRouteEnabled(boolean routeEnabled) { this.routeEnabled = routeEnabled; }
+
+    public synchronized boolean isRouteAutoAdvance() { return routeAutoAdvance; }
+    public synchronized void setRouteAutoAdvance(boolean routeAutoAdvance) { this.routeAutoAdvance = routeAutoAdvance; }
+
+    public synchronized float getRouteAdvanceRadius() { return routeAdvanceRadius; }
+    public synchronized void setRouteAdvanceRadius(float radius) { this.routeAdvanceRadius = Math.max(1.5f, Math.min(8.0f, radius)); }
+
+    public synchronized boolean isRoutePlayerLine() { return routePlayerLine; }
+    public synchronized void setRoutePlayerLine(boolean routePlayerLine) { this.routePlayerLine = routePlayerLine; }
 
     public synchronized boolean isShowSession() { return showSession; }
     public synchronized void setShowSession(boolean showSession) { this.showSession = showSession; }
@@ -277,9 +321,24 @@ public final class MiningTrackerConfig {
     public synchronized boolean isShowLobbyEvents() { return showLobbyEvents; }
     public synchronized void setShowLobbyEvents(boolean showLobbyEvents) { this.showLobbyEvents = showLobbyEvents; }
 
+    public synchronized boolean isShowLobbyDay() { return showLobbyDay; }
+    public synchronized void setShowLobbyDay(boolean showLobbyDay) { this.showLobbyDay = showLobbyDay; }
+
     public synchronized boolean isShowPowderChests() { return showPowderChests; }
     public synchronized void setShowPowderChests(boolean showPowderChests) { this.showPowderChests = showPowderChests; }
 
     public synchronized boolean isShowHeatCold() { return showHeatCold; }
     public synchronized void setShowHeatCold(boolean showHeatCold) { this.showHeatCold = showHeatCold; }
+
+    public synchronized boolean isShowColdFreezeTimer() { return showColdFreezeTimer; }
+    public synchronized void setShowColdFreezeTimer(boolean showColdFreezeTimer) { this.showColdFreezeTimer = showColdFreezeTimer; }
+
+    public synchronized boolean isShowWindDirection() { return showWindDirection; }
+    public synchronized void setShowWindDirection(boolean showWindDirection) { this.showWindDirection = showWindDirection; }
+
+    public synchronized boolean isShowMineshaftCounter() { return showMineshaftCounter; }
+    public synchronized void setShowMineshaftCounter(boolean showMineshaftCounter) { this.showMineshaftCounter = showMineshaftCounter; }
+
+    public synchronized boolean isShowRouteStatus() { return showRouteStatus; }
+    public synchronized void setShowRouteStatus(boolean showRouteStatus) { this.showRouteStatus = showRouteStatus; }
 }
