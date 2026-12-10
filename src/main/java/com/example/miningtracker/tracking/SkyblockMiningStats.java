@@ -462,7 +462,7 @@ public final class SkyblockMiningStats {
         }
 
         // 4b. Parse player-shared coordinates in Crystal Hollows chat
-        if (isInCrystalHollowsArea(this.areaName) && cfg.isMapShowStructureFinder()) {
+        if (isCurrentlyInCrystalHollows() && cfg.isMapShowStructureFinder()) {
             Matcher cm = CHAT_CH_COORDS_PATTERN.matcher(raw);
             if (cm.find()) {
                 try {
@@ -681,7 +681,7 @@ public final class SkyblockMiningStats {
             }
         }
 
-        // Fast per-tick incremental chunk scan (24 chunks/tick with palette maybeHas -> full 8-chunk scan in <1s)
+        // Incremental chunk scan with strict 1.5ms/tick time cap & rare-block palette filter
         scanCrystalHollowsChunks(client);
 
         if (now - lastPollTimestampMs < POLL_INTERVAL_MS) {
@@ -707,6 +707,10 @@ public final class SkyblockMiningStats {
         }
     }
 
+    public synchronized boolean isCurrentlyInCrystalHollows() {
+        return isInCrystalHollowsArea(this.areaName) || isInCrystalHollowsArea(this.scoreboardSubArea);
+    }
+
     public static boolean isInCrystalHollowsArea(String area) {
         if (area == null || area.isEmpty()) {
             return false;
@@ -730,7 +734,7 @@ public final class SkyblockMiningStats {
         if (!cfg.isMapShowStructureFinder() || client.level == null || client.player == null) {
             return;
         }
-        if (!isInCrystalHollowsArea(this.areaName)) {
+        if (!isCurrentlyInCrystalHollows()) {
             return;
         }
 
@@ -802,7 +806,7 @@ public final class SkyblockMiningStats {
         if (!cfg.isMapShowStructureFinder() || client.level == null || client.player == null) {
             return;
         }
-        if (!isInCrystalHollowsArea(this.areaName)) {
+        if (!isCurrentlyInCrystalHollows()) {
             return;
         }
 
@@ -812,12 +816,16 @@ public final class SkyblockMiningStats {
         int pcx = playerPos.getX() >> 4;
         int pcz = playerPos.getZ() >> 4;
         int chunksScannedThisTick = 0;
+        long startNs = System.nanoTime();
 
-        for (int r = 0; r <= radiusChunks && chunksScannedThisTick < 24; r++) {
-            for (int dx = -r; dx <= r && chunksScannedThisTick < 24; dx++) {
-                for (int dz = -r; dz <= r && chunksScannedThisTick < 24; dz++) {
+        for (int r = 0; r <= radiusChunks && chunksScannedThisTick < 10; r++) {
+            for (int dx = -r; dx <= r && chunksScannedThisTick < 10; dx++) {
+                for (int dz = -r; dz <= r && chunksScannedThisTick < 10; dz++) {
                     if (Math.max(Math.abs(dx), Math.abs(dz)) != r) {
                         continue;
+                    }
+                    if (System.nanoTime() - startNs > 1_500_000L) {
+                        return;
                     }
                     int cx = pcx + dx;
                     int cz = pcz + dz;
@@ -843,62 +851,79 @@ public final class SkyblockMiningStats {
     }
 
     private static volatile Block bMagentaGlass, bMagentaPane, bPinkGlass, bPinkPane, bOrangeGlass;
-    private static volatile Block bPurpleTerra, bCyanTerra, bLightBlueTerra, bRedTerra;
-    private static volatile Block bRedWool, bRedCarpet;
-    private static volatile Block bEmerald, bSlime, bTripwireHook, bStonePlate, bSprucePlanks, bIronBars, bNetherBricks, bNetherFence;
+    private static volatile Block bPurpleTerra, bCyanTerra, bLightBlueTerra, bGreenTerra, bLimeTerra, bRedTerra;
+    private static volatile Block bRedWool, bRedCarpet, bYellowWool;
+    private static volatile Block bEmerald, bSlime, bTripwireHook, bStonePlate;
+    private static volatile Block bNetherBricks, bNetherFence, bQuartzBlock, bQuartzPillar, bChiseledQuartz;
     private static volatile Set<Block> chCandidateBlocks;
+
+    private static Block resolveBlock(String path) {
+        Block b = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace(path));
+        return (b == null || b == Blocks.AIR) ? null : b;
+    }
+
+    private static void addIfValid(Set<Block> set, Block b) {
+        if (b != null && b != Blocks.AIR) {
+            set.add(b);
+        }
+    }
 
     private static void ensureChBlocksResolved() {
         if (chCandidateBlocks != null) {
             return;
         }
-        bMagentaGlass = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("magenta_stained_glass"));
-        bMagentaPane = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("magenta_stained_glass_pane"));
-        bPinkGlass = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("pink_stained_glass"));
-        bPinkPane = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("pink_stained_glass_pane"));
-        bOrangeGlass = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("orange_stained_glass"));
-        bPurpleTerra = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("purple_terracotta"));
-        bCyanTerra = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("cyan_terracotta"));
-        bLightBlueTerra = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("light_blue_terracotta"));
-        bRedTerra = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("red_terracotta"));
-        bRedWool = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("red_wool"));
-        bRedCarpet = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("red_carpet"));
-        bEmerald = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("emerald_block"));
-        bSlime = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("slime_block"));
-        bTripwireHook = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("tripwire_hook"));
-        bStonePlate = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("stone_pressure_plate"));
-        bSprucePlanks = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("spruce_planks"));
-        bIronBars = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("iron_bars"));
-        bNetherBricks = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("nether_bricks"));
-        bNetherFence = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("nether_brick_fence"));
+        bMagentaGlass = resolveBlock("magenta_stained_glass");
+        bMagentaPane = resolveBlock("magenta_stained_glass_pane");
+        bPinkGlass = resolveBlock("pink_stained_glass");
+        bPinkPane = resolveBlock("pink_stained_glass_pane");
+        bOrangeGlass = resolveBlock("orange_stained_glass");
+        bPurpleTerra = resolveBlock("purple_terracotta");
+        bCyanTerra = resolveBlock("cyan_terracotta");
+        bLightBlueTerra = resolveBlock("light_blue_terracotta");
+        bGreenTerra = resolveBlock("green_terracotta");
+        bLimeTerra = resolveBlock("lime_terracotta");
+        bRedTerra = resolveBlock("red_terracotta");
+        bRedWool = resolveBlock("red_wool");
+        bRedCarpet = resolveBlock("red_carpet");
+        bYellowWool = resolveBlock("yellow_wool");
+        bEmerald = resolveBlock("emerald_block");
+        bSlime = resolveBlock("slime_block");
+        bTripwireHook = resolveBlock("tripwire_hook");
+        bStonePlate = resolveBlock("stone_pressure_plate");
+        bNetherBricks = resolveBlock("nether_bricks");
+        bNetherFence = resolveBlock("nether_brick_fence");
+        bQuartzBlock = resolveBlock("quartz_block");
+        bQuartzPillar = resolveBlock("quartz_pillar");
+        bChiseledQuartz = resolveBlock("chiseled_quartz_block");
 
         Set<Block> set = new HashSet<>();
-        set.add(bMagentaGlass);
-        set.add(bMagentaPane);
-        set.add(bPinkGlass);
-        set.add(bPinkPane);
-        set.add(bOrangeGlass);
-        set.add(bPurpleTerra);
-        set.add(bCyanTerra);
-        set.add(bLightBlueTerra);
-        set.add(bRedTerra);
-        set.add(bRedWool);
-        set.add(bRedCarpet);
-        set.add(bEmerald);
-        set.add(bSlime);
-        set.add(bTripwireHook);
-        set.add(bStonePlate);
-        set.add(bSprucePlanks);
-        set.add(bIronBars);
-        set.add(bNetherBricks);
-        set.add(bNetherFence);
-        set.add(Blocks.GOLD_BLOCK);
-        set.add(Blocks.STICKY_PISTON);
-        set.add(Blocks.DISPENSER);
-        set.add(Blocks.CHISELED_STONE_BRICKS);
-        set.add(Blocks.POLISHED_ANDESITE);
-        set.add(Blocks.SEA_LANTERN);
-        set.add(Blocks.DARK_OAK_PLANKS);
+        addIfValid(set, bMagentaGlass);
+        addIfValid(set, bMagentaPane);
+        addIfValid(set, bPinkGlass);
+        addIfValid(set, bPinkPane);
+        addIfValid(set, bOrangeGlass);
+        addIfValid(set, bPurpleTerra);
+        addIfValid(set, bCyanTerra);
+        addIfValid(set, bLightBlueTerra);
+        addIfValid(set, bGreenTerra);
+        addIfValid(set, bLimeTerra);
+        addIfValid(set, bRedTerra);
+        addIfValid(set, bRedWool);
+        addIfValid(set, bRedCarpet);
+        addIfValid(set, bYellowWool);
+        addIfValid(set, bEmerald);
+        addIfValid(set, bSlime);
+        addIfValid(set, bTripwireHook);
+        addIfValid(set, bStonePlate);
+        addIfValid(set, bNetherBricks);
+        addIfValid(set, bNetherFence);
+        addIfValid(set, bQuartzBlock);
+        addIfValid(set, bQuartzPillar);
+        addIfValid(set, bChiseledQuartz);
+        addIfValid(set, Blocks.GOLD_BLOCK);
+        addIfValid(set, Blocks.STICKY_PISTON);
+        addIfValid(set, Blocks.DISPENSER);
+        addIfValid(set, Blocks.SEA_LANTERN);
         chCandidateBlocks = Set.copyOf(set);
     }
 
@@ -911,6 +936,9 @@ public final class SkyblockMiningStats {
     ) {
         ensureChBlocksResolved();
         final Set<Block> candidates = chCandidateBlocks;
+        if (candidates.isEmpty()) {
+            return;
+        }
 
         int grottoGlass = 0;
         int goldBlocks = 0;
@@ -920,18 +948,17 @@ public final class SkyblockMiningStats {
         int dispensers = 0;
         int tripwireHooks = 0;
         int pressurePlates = 0;
-        int chiseledBricks = 0;
         int purpleTerra = 0;
-        int polishedAndesite = 0;
         int seaLanterns = 0;
         int cyanOrBlueTerra = 0;
         int redWoolOrCarpet = 0;
+        int yellowWool = 0;
         int redTerra = 0;
-        int queenWood = 0;
-        int ironBars = 0;
+        int greenOrLimeTerra = 0;
         int orangeGlass = 0;
         int lowNetherBricks = 0;
         int lowNetherFence = 0;
+        int lowQuartz = 0;
 
         int sumGrottoY = 0;
         int sumGoldY = 0;
@@ -985,39 +1012,38 @@ public final class SkyblockMiningStats {
                         } else if (b == bStonePlate) {
                             pressurePlates++;
                             sumTempleY += wy;
-                        } else if (b == Blocks.CHISELED_STONE_BRICKS) {
-                            chiseledBricks++;
                         } else if (b == bPurpleTerra) {
                             purpleTerra++;
                             sumTempleY += wy;
-                        } else if (b == Blocks.POLISHED_ANDESITE) {
-                            polishedAndesite++;
-                            sumCityY += wy;
                         } else if (b == Blocks.SEA_LANTERN) {
                             seaLanterns++;
                             sumCityY += wy;
                         } else if (b == bCyanTerra || b == bLightBlueTerra) {
                             cyanOrBlueTerra++;
+                            sumCityY += wy;
                         } else if (b == bRedWool || b == bRedCarpet) {
                             redWoolOrCarpet++;
+                            sumKingY += wy;
+                        } else if (b == bYellowWool) {
+                            yellowWool++;
                             sumKingY += wy;
                         } else if (b == bRedTerra) {
                             redTerra++;
                             sumKingY += wy;
-                        } else if (b == Blocks.DARK_OAK_PLANKS || b == bSprucePlanks) {
-                            queenWood++;
-                            sumQueenY += wy;
-                        } else if (b == bIronBars) {
-                            ironBars++;
+                        } else if (b == bGreenTerra || b == bLimeTerra) {
+                            greenOrLimeTerra++;
                             sumQueenY += wy;
                         } else if (b == bOrangeGlass) {
                             orangeGlass++;
                             sumQueenY += wy;
-                        } else if (wy <= 78 && b == bNetherBricks) {
+                        } else if (wy <= 75 && b == bNetherBricks) {
                             lowNetherBricks++;
                             sumBalY += wy;
-                        } else if (wy <= 78 && b == bNetherFence) {
+                        } else if (wy <= 75 && b == bNetherFence) {
                             lowNetherFence++;
+                            sumBalY += wy;
+                        } else if (wy <= 75 && (b == bQuartzBlock || b == bQuartzPillar || b == bChiseledQuartz)) {
+                            lowQuartz++;
                             sumBalY += wy;
                         }
                     }
@@ -1034,42 +1060,45 @@ public final class SkyblockMiningStats {
             routeMgr.addStructureMarker(new BlockPos(wx, sumGrottoY / grottoGlass, wz), "Fairy Grotto", 0xFFEC4899, true, false, false);
         }
         // Mines of Divan (NE Mithril Deposits)
-        if (wx >= 513 && wz < 513 && goldBlocks >= 40 && outsideNucleus) {
+        if (wx >= 513 && wz < 513 && goldBlocks >= 36 && outsideNucleus) {
             routeMgr.addStructureMarker(new BlockPos(wx, sumGoldY / goldBlocks, wz), "Mines of Divan", 0xFFFACC15, true, true, false);
         }
-        // Jungle Temple (NW Jungle, pure block traps/purple terracotta, never Wishing Well)
+        // Jungle Temple (NW Jungle, trap blocks / purple terracotta / emerald altar - zero NPC dependency)
         if (wx < 513 && wz < 513 && outsideNucleus && (stickyPistons >= 1
                 || dispensers >= 1
                 || tripwireHooks >= 2
                 || pressurePlates >= 2
-                || purpleTerra >= 4
-                || (chiseledBricks >= 20 && emeraldBlocks >= 1))) {
+                || purpleTerra >= 2
+                || emeraldBlocks >= 2)) {
             int denom = Math.max(1, stickyPistons + dispensers + tripwireHooks + pressurePlates + purpleTerra);
             int ty = sumTempleY > 0 ? (sumTempleY / denom) : 110;
             routeMgr.addStructureMarker(new BlockPos(wx, ty, wz), "Jungle Temple", 0xFF22C55E, true, true, false);
         }
-        // Precursor City (SE Precursor Remnants, pure block signature)
-        if (wx >= 513 && wz >= 513 && outsideNucleus && ((seaLanterns >= 4 && (polishedAndesite >= 20 || cyanOrBlueTerra >= 12))
-                || (polishedAndesite >= 65 && seaLanterns >= 2))) {
-            int denom = Math.max(1, polishedAndesite + seaLanterns);
+        // Precursor City (SE Precursor Remnants, sea lantern + cyan/light-blue terracotta - zero NPC dependency)
+        if (wx >= 513 && wz >= 513 && outsideNucleus && (seaLanterns >= 3
+                || (seaLanterns >= 2 && cyanOrBlueTerra >= 10)
+                || cyanOrBlueTerra >= 28)) {
+            int denom = Math.max(1, seaLanterns + cyanOrBlueTerra);
             routeMgr.addStructureMarker(new BlockPos(wx, sumCityY / denom, wz), "Precursor City", 0xFF60A5FA, true, true, false);
         }
-        // King Yolkar / Goblin King (SW Goblin Holdout, pure block signature)
-        if (wx < 513 && wz >= 513 && outsideNucleus && ((redWoolOrCarpet >= 6 && goldBlocks >= 1)
+        // King Yolkar / Goblin King (SW Goblin Holdout, red/yellow camp tents + gold/terracotta)
+        if (wx < 513 && wz >= 513 && outsideNucleus && ((redWoolOrCarpet >= 4 && (goldBlocks >= 1 || yellowWool >= 2))
                 || (redTerra >= 8 && goldBlocks >= 2))) {
-            int denom = Math.max(1, goldBlocks + redWoolOrCarpet + redTerra);
+            int denom = Math.max(1, goldBlocks + redWoolOrCarpet + yellowWool + redTerra);
             routeMgr.addStructureMarker(new BlockPos(wx, sumKingY / denom, wz), "King Yolkar", 0xFFFEF08A, true, true, false);
         }
-        // Goblin Queen's Den (SW Goblin Holdout, pure block signature: slime/iron bars/amber glass/planks)
-        if (wx < 513 && wz >= 513 && outsideNucleus && (slimeBlocks >= 4
-                || (ironBars >= 10 && queenWood >= 12)
-                || (orangeGlass >= 6 && queenWood >= 8))) {
-            int denom = Math.max(1, slimeBlocks + queenWood + ironBars + orangeGlass);
+        // Goblin Queen's Den (SW Goblin Holdout, slime pools / green-lime clay / amber glass)
+        if (wx < 513 && wz >= 513 && outsideNucleus && (slimeBlocks >= 2
+                || greenOrLimeTerra >= 12
+                || (orangeGlass >= 4 && slimeBlocks >= 1))) {
+            int denom = Math.max(1, slimeBlocks + greenOrLimeTerra + orangeGlass);
             routeMgr.addStructureMarker(new BlockPos(wx, sumQueenY / denom, wz), "Goblin Queen", 0xFFF97316, true, true, false);
         }
-        // Khazad-dûm / Bal (Magma Fields Y <= 78, Nether Brick arena)
-        if (outsideNucleus && ((lowNetherBricks >= 20 && lowNetherFence >= 3) || lowNetherBricks >= 35)) {
-            int denom = Math.max(1, lowNetherBricks + lowNetherFence);
+        // Khazad-dum / Bal (Magma Fields Y <= 75, Nether Bricks or Dwarven Quartz pillars)
+        if (outsideNucleus && ((lowNetherBricks >= 14 && (lowNetherFence >= 2 || lowQuartz >= 4))
+                || lowNetherBricks >= 28
+                || lowQuartz >= 14)) {
+            int denom = Math.max(1, lowNetherBricks + lowNetherFence + lowQuartz);
             routeMgr.addStructureMarker(new BlockPos(wx, sumBalY / denom, wz), "Bal", 0xFFFB7185, true, true, false);
         }
     }

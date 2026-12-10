@@ -274,6 +274,12 @@ public final class MiningTrackerGuiScreen extends Screen {
                         config::setMapShowCoords
                 ));
                 out.add(new ToggleEntry(
+                        "Show Structure Checklist",
+                        "Show Polar-style Divan/Temple/City/King/Queen/Bal bar.",
+                        config::isMapShowChecklist,
+                        config::setMapShowChecklist
+                ));
+                out.add(new ToggleEntry(
                         "Render Structures in 3D",
                         "Draw 3D world boxes for auto-scanned CH structures.",
                         config::isMapRenderStructures3d,

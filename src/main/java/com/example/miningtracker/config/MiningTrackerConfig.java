@@ -115,6 +115,7 @@ public final class MiningTrackerConfig {
     private boolean mapShowRouteWaypoints = true;
     private boolean mapShowCoords = true;
     private boolean mapRenderStructures3d = true;
+    private boolean mapShowChecklist = true;
     private boolean highlightPowderChests = true;
     private boolean mineshaftCorpseFinder = true;
     private boolean mineshaftAutoExitWaypoint = true;
@@ -412,6 +413,9 @@ public final class MiningTrackerConfig {
 
     public synchronized boolean isMapRenderStructures3d() { return mapRenderStructures3d; }
     public synchronized void setMapRenderStructures3d(boolean mapRenderStructures3d) { this.mapRenderStructures3d = mapRenderStructures3d; }
+
+    public synchronized boolean isMapShowChecklist() { return mapShowChecklist; }
+    public synchronized void setMapShowChecklist(boolean mapShowChecklist) { this.mapShowChecklist = mapShowChecklist; }
 
     public synchronized boolean isHighlightPowderChests() { return highlightPowderChests; }
     public synchronized void setHighlightPowderChests(boolean highlightPowderChests) { this.highlightPowderChests = highlightPowderChests; }

@@ -82,8 +82,7 @@ public final class MiningHudOverlay implements HudElement {
         boolean holdingTool = MiningTrackerManager.isMiningTool(client.player.getMainHandItem());
         renderAt(graphics, client.font, config.getHudX(), config.getHudY(), config.getHudScale(), holdingTool);
 
-        if (config.isShowCrystalHollowsMap()
-                && SkyblockMiningStats.isInCrystalHollowsArea(skyblockStats.getSnapshot().areaName())) {
+        if (config.isShowCrystalHollowsMap() && skyblockStats.isCurrentlyInCrystalHollows()) {
             renderCrystalHollowsMap(graphics, client.font, config.getMapX(), config.getMapY(), config.getMapScale(), false);
         }
     }
@@ -101,7 +100,9 @@ public final class MiningHudOverlay implements HudElement {
     }
 
     public int getUnscaledMapHeight() {
-        return config.getMapSizePx() + (config.isMapShowCoords() ? 13 : 0);
+        int footerH = config.isMapShowCoords() ? 13 : 0;
+        int checkH = config.isMapShowChecklist() ? 18 : 0;
+        return config.getMapSizePx() + footerH + checkH;
     }
 
     public int getUnscaledBoxWidth(Font font) {
@@ -164,7 +165,8 @@ public final class MiningHudOverlay implements HudElement {
 
         int mapSize = config.getMapSizePx();
         int footerH = config.isMapShowCoords() ? 13 : 0;
-        int totalH = mapSize + footerH;
+        int checkH = config.isMapShowChecklist() ? 18 : 0;
+        int totalH = mapSize + footerH + checkH;
         int bgAlpha = Math.round((config.getMapBgOpacityPct() / 100.0f) * 235.0f);
         int bgColor = (bgAlpha << 24) | 0x0A0C12;
 
@@ -263,7 +265,7 @@ public final class MiningHudOverlay implements HudElement {
 
         // Coords / Magma footer bar
         if (config.isMapShowCoords()) {
-            graphics.fill(1, mapSize, mapSize - 1, totalH - 1, 0xCC07080D);
+            graphics.fill(1, mapSize, mapSize - 1, mapSize + footerH, 0xCC07080D);
             graphics.fill(1, mapSize, mapSize - 1, mapSize + 1, 0xFF1E2638);
             boolean magma = pyWorld < 64.0;
             String coordTxt = Math.round(pxWorld) + " " + Math.round(pyWorld) + " " + Math.round(pzWorld)
@@ -275,7 +277,57 @@ public final class MiningHudOverlay implements HudElement {
             pose.popMatrix();
         }
 
+        // Polar-style compact Structure Checklist strip below radar
+        if (config.isMapShowChecklist()) {
+            int cy = mapSize + footerH;
+            graphics.fill(1, cy, mapSize - 1, totalH - 1, 0xD807080D);
+            graphics.fill(1, cy, mapSize - 1, cy + 1, 0xFF1E2638);
+
+            boolean hasDivan = editorPreview || hasMarker(markers, "Mines of Divan");
+            boolean hasTemple = editorPreview || hasMarker(markers, "Jungle Temple");
+            boolean hasCity = hasMarker(markers, "Precursor City");
+            boolean hasKing = hasMarker(markers, "King Yolkar");
+            boolean hasQueen = hasMarker(markers, "Goblin Queen");
+            boolean hasBal = hasMarker(markers, "Bal");
+            int grottos = editorPreview ? 1 : countMarkers(markers, "Fairy Grotto");
+
+            pose.pushMatrix();
+            pose.scale(0.65f, 0.65f);
+            int c3 = Math.round((mapSize - 4) / 0.65f) / 3;
+            int row1Y = Math.round((cy + 3) / 0.65f);
+            int row2Y = Math.round((cy + 10) / 0.65f);
+            drawCheckTag(graphics, font, 5, row1Y, "Divan", hasDivan, 0xFFFACC15);
+            drawCheckTag(graphics, font, 5 + c3, row1Y, "Temple", hasTemple, 0xFF22C55E);
+            drawCheckTag(graphics, font, 5 + c3 * 2, row1Y, "City", hasCity, 0xFF60A5FA);
+
+            int c4 = Math.round((mapSize - 4) / 0.65f) / 4;
+            drawCheckTag(graphics, font, 5, row2Y, "King", hasKing, 0xFFFEF08A);
+            drawCheckTag(graphics, font, 5 + c4, row2Y, "Queen", hasQueen, 0xFFF97316);
+            drawCheckTag(graphics, font, 5 + c4 * 2, row2Y, "Bal", hasBal, 0xFFFB7185);
+            drawCheckTag(graphics, font, 5 + c4 * 3, row2Y, "Gr:" + grottos, grottos > 0, 0xFFEC4899);
+            pose.popMatrix();
+        }
+
         pose.popMatrix();
+    }
+
+    private static boolean hasMarker(List<MiningRouteManager.StructureMarker> markers, String label) {
+        for (MiningRouteManager.StructureMarker m : markers) {
+            if (m.label().equals(label)) return true;
+        }
+        return false;
+    }
+
+    private static int countMarkers(List<MiningRouteManager.StructureMarker> markers, String label) {
+        int c = 0;
+        for (MiningRouteManager.StructureMarker m : markers) {
+            if (m.label().equals(label)) c++;
+        }
+        return c;
+    }
+
+    private static void drawCheckTag(GuiGraphicsExtractor graphics, Font font, int x, int y, String text, boolean active, int activeColor) {
+        graphics.text(font, text, x, y, active ? activeColor : 0xFF475569, false);
     }
 
     private void drawStructurePin(
