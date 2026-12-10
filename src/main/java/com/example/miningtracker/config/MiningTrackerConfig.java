@@ -44,6 +44,20 @@ public final class MiningTrackerConfig {
     private boolean hypixelMode = true;
     private boolean countMiningSpread = true;
 
+    // HUD visibility toggles
+    private boolean showSession = true;
+    private boolean showBph = true;
+    private boolean showTotal = true;
+    private boolean showMiningSpeed = true;
+    private boolean showMiningFortune = true;
+    private boolean showPristine = true;
+    private boolean showSubFortunes = true;
+    private boolean showSpread = true;
+    private boolean showDrillInfo = true;
+    private boolean showPowders = true;
+    private boolean showAbility = true;
+    private boolean showHeatCold = true;
+
     private MiningTrackerConfig() {
     }
 
@@ -103,91 +117,72 @@ public final class MiningTrackerConfig {
         idleThresholdMs = Math.max(MIN_IDLE_THRESHOLD_MS, Math.min(MAX_IDLE_THRESHOLD_MS, idleThresholdMs));
     }
 
-    public synchronized boolean isHudEnabled() {
-        return hudEnabled;
-    }
+    public synchronized boolean isHudEnabled() { return hudEnabled; }
+    public synchronized void setHudEnabled(boolean hudEnabled) { this.hudEnabled = hudEnabled; }
 
-    public synchronized void setHudEnabled(boolean hudEnabled) {
-        this.hudEnabled = hudEnabled;
-    }
+    public synchronized int getHudX() { return hudX; }
+    public synchronized void setHudX(int hudX) { this.hudX = Math.max(0, Math.min(3840, hudX)); }
 
-    public synchronized int getHudX() {
-        return hudX;
-    }
+    public synchronized int getHudY() { return hudY; }
+    public synchronized void setHudY(int hudY) { this.hudY = Math.max(0, Math.min(2160, hudY)); }
 
-    public synchronized void setHudX(int hudX) {
-        this.hudX = Math.max(0, Math.min(3840, hudX));
-    }
+    public synchronized float getHudScale() { return hudScale; }
+    public synchronized void setHudScale(float hudScale) { this.hudScale = Math.max(MIN_HUD_SCALE, Math.min(MAX_HUD_SCALE, hudScale)); }
 
-    public synchronized int getHudY() {
-        return hudY;
-    }
+    public synchronized boolean isTextShadow() { return textShadow; }
+    public synchronized void setTextShadow(boolean textShadow) { this.textShadow = textShadow; }
 
-    public synchronized void setHudY(int hudY) {
-        this.hudY = Math.max(0, Math.min(2160, hudY));
-    }
+    public synchronized boolean isDrawBackground() { return drawBackground; }
+    public synchronized void setDrawBackground(boolean drawBackground) { this.drawBackground = drawBackground; }
 
-    public synchronized float getHudScale() {
-        return hudScale;
-    }
+    public synchronized boolean isCompactNumbers() { return compactNumbers; }
+    public synchronized void setCompactNumbers(boolean compactNumbers) { this.compactNumbers = compactNumbers; }
 
-    public synchronized void setHudScale(float hudScale) {
-        this.hudScale = Math.max(MIN_HUD_SCALE, Math.min(MAX_HUD_SCALE, hudScale));
-    }
+    public synchronized int getIdleThresholdMs() { return idleThresholdMs; }
+    public synchronized void setIdleThresholdMs(int idleThresholdMs) { this.idleThresholdMs = Math.max(MIN_IDLE_THRESHOLD_MS, Math.min(MAX_IDLE_THRESHOLD_MS, idleThresholdMs)); }
 
-    public synchronized boolean isTextShadow() {
-        return textShadow;
-    }
+    public synchronized boolean isRequireMiningTool() { return requireMiningTool; }
+    public synchronized void setRequireMiningTool(boolean requireMiningTool) { this.requireMiningTool = requireMiningTool; }
 
-    public synchronized void setTextShadow(boolean textShadow) {
-        this.textShadow = textShadow;
-    }
+    public synchronized boolean isHypixelMode() { return hypixelMode; }
+    public synchronized void setHypixelMode(boolean hypixelMode) { this.hypixelMode = hypixelMode; }
 
-    public synchronized boolean isDrawBackground() {
-        return drawBackground;
-    }
+    public synchronized boolean isCountMiningSpread() { return countMiningSpread; }
+    public synchronized void setCountMiningSpread(boolean countMiningSpread) { this.countMiningSpread = countMiningSpread; }
 
-    public synchronized void setDrawBackground(boolean drawBackground) {
-        this.drawBackground = drawBackground;
-    }
+    public synchronized boolean isShowSession() { return showSession; }
+    public synchronized void setShowSession(boolean showSession) { this.showSession = showSession; }
 
-    public synchronized boolean isCompactNumbers() {
-        return compactNumbers;
-    }
+    public synchronized boolean isShowBph() { return showBph; }
+    public synchronized void setShowBph(boolean showBph) { this.showBph = showBph; }
 
-    public synchronized void setCompactNumbers(boolean compactNumbers) {
-        this.compactNumbers = compactNumbers;
-    }
+    public synchronized boolean isShowTotal() { return showTotal; }
+    public synchronized void setShowTotal(boolean showTotal) { this.showTotal = showTotal; }
 
-    public synchronized int getIdleThresholdMs() {
-        return idleThresholdMs;
-    }
+    public synchronized boolean isShowMiningSpeed() { return showMiningSpeed; }
+    public synchronized void setShowMiningSpeed(boolean showMiningSpeed) { this.showMiningSpeed = showMiningSpeed; }
 
-    public synchronized void setIdleThresholdMs(int idleThresholdMs) {
-        this.idleThresholdMs = Math.max(MIN_IDLE_THRESHOLD_MS, Math.min(MAX_IDLE_THRESHOLD_MS, idleThresholdMs));
-    }
+    public synchronized boolean isShowMiningFortune() { return showMiningFortune; }
+    public synchronized void setShowMiningFortune(boolean showMiningFortune) { this.showMiningFortune = showMiningFortune; }
 
-    public synchronized boolean isRequireMiningTool() {
-        return requireMiningTool;
-    }
+    public synchronized boolean isShowPristine() { return showPristine; }
+    public synchronized void setShowPristine(boolean showPristine) { this.showPristine = showPristine; }
 
-    public synchronized void setRequireMiningTool(boolean requireMiningTool) {
-        this.requireMiningTool = requireMiningTool;
-    }
+    public synchronized boolean isShowSubFortunes() { return showSubFortunes; }
+    public synchronized void setShowSubFortunes(boolean showSubFortunes) { this.showSubFortunes = showSubFortunes; }
 
-    public synchronized boolean isHypixelMode() {
-        return hypixelMode;
-    }
+    public synchronized boolean isShowSpread() { return showSpread; }
+    public synchronized void setShowSpread(boolean showSpread) { this.showSpread = showSpread; }
 
-    public synchronized void setHypixelMode(boolean hypixelMode) {
-        this.hypixelMode = hypixelMode;
-    }
+    public synchronized boolean isShowDrillInfo() { return showDrillInfo; }
+    public synchronized void setShowDrillInfo(boolean showDrillInfo) { this.showDrillInfo = showDrillInfo; }
 
-    public synchronized boolean isCountMiningSpread() {
-        return countMiningSpread;
-    }
+    public synchronized boolean isShowPowders() { return showPowders; }
+    public synchronized void setShowPowders(boolean showPowders) { this.showPowders = showPowders; }
 
-    public synchronized void setCountMiningSpread(boolean countMiningSpread) {
-        this.countMiningSpread = countMiningSpread;
-    }
+    public synchronized boolean isShowAbility() { return showAbility; }
+    public synchronized void setShowAbility(boolean showAbility) { this.showAbility = showAbility; }
+
+    public synchronized boolean isShowHeatCold() { return showHeatCold; }
+    public synchronized void setShowHeatCold(boolean showHeatCold) { this.showHeatCold = showHeatCold; }
 }

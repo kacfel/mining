@@ -4,6 +4,7 @@ import com.example.miningtracker.MiningTrackerClient;
 import com.example.miningtracker.config.MiningTrackerConfig;
 import com.example.miningtracker.hud.MiningHudOverlay;
 import com.example.miningtracker.tracking.MiningTrackerManager;
+import com.example.miningtracker.tracking.SkyblockMiningStats;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -67,6 +68,7 @@ public final class MiningTrackerCommand {
                         .then(ClientCommands.literal("session")
                                 .executes(context -> {
                                     manager.resetSession();
+                                    SkyblockMiningStats.getInstance().resetSessionTracking();
                                     MiningHudOverlay.invalidateCache();
                                     context.getSource().sendFeedback(
                                             Component.literal("[MiningTracker] Zresetowano statystyki bieżącej sesji.")

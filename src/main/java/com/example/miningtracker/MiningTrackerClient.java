@@ -7,11 +7,13 @@ import com.example.miningtracker.hud.HudEditorScreen;
 import com.example.miningtracker.hud.MiningHudOverlay;
 import com.example.miningtracker.storage.StatsStorage;
 import com.example.miningtracker.tracking.MiningTrackerManager;
+import com.example.miningtracker.tracking.SkyblockMiningStats;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
@@ -53,7 +55,8 @@ public final class MiningTrackerClient implements ClientModInitializer {
         MiningTrackerConfig config = MiningTrackerConfig.load();
         StatsStorage storage = new StatsStorage();
         MiningTrackerManager manager = MiningTrackerManager.initialize(config, storage);
-        hudOverlay = new MiningHudOverlay(config, manager);
+        SkyblockMiningStats skyblockStats = SkyblockMiningStats.getInstance();
+        hudOverlay = new MiningHudOverlay(config, manager, skyblockStats);
 
         openGuiKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.miningtracker.open_gui",
@@ -74,8 +77,17 @@ public final class MiningTrackerClient implements ClientModInitializer {
             return InteractionResult.PASS;
         });
 
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (!overlay) {
+                skyblockStats.onChatMessage(message);
+            }
+        });
+
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> manager.loadFromStorage());
-        ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> manager.onWorldJoin());
+        ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
+            manager.onWorldJoin();
+            skyblockStats.onWorldJoin();
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> manager.forceSaveSync());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> manager.shutdown());
 
@@ -103,6 +115,7 @@ public final class MiningTrackerClient implements ClientModInitializer {
                 }
             }
 
+            skyblockStats.tick(client);
             manager.tickAutoSave();
         });
     }

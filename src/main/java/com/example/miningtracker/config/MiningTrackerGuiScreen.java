@@ -3,8 +3,10 @@ package com.example.miningtracker.config;
 import com.example.miningtracker.hud.HudEditorScreen;
 import com.example.miningtracker.hud.MiningHudOverlay;
 import com.example.miningtracker.tracking.MiningTrackerManager;
+import com.example.miningtracker.tracking.SkyblockMiningStats;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -15,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -35,12 +38,13 @@ public final class MiningTrackerGuiScreen extends Screen {
     private static final int DANGER_RED = 0xFFEF4444;
     private static final int DANGER_RED_DARK = 0xFF7F1D1D;
 
-    private static final int SIDEBAR_WIDTH = 138;
+    private static final int SIDEBAR_WIDTH = 144;
     private static final int HEADER_HEIGHT = 34;
 
     private final Screen parent;
     private final MiningTrackerConfig config;
     private final MiningTrackerManager manager;
+    private final SkyblockMiningStats skyblockStats;
 
     private Tab activeTab = Tab.GENERAL;
     private double scrollOffset = 0.0;
@@ -55,6 +59,7 @@ public final class MiningTrackerGuiScreen extends Screen {
         this.parent = parent;
         this.config = MiningTrackerConfig.getInstance();
         this.manager = MiningTrackerManager.getInstance();
+        this.skyblockStats = SkyblockMiningStats.getInstance();
         rebuildTabEntries();
     }
 
@@ -69,11 +74,11 @@ public final class MiningTrackerGuiScreen extends Screen {
     }
 
     private int winW() {
-        return Math.min(480, Math.max(340, this.width - 36));
+        return Math.min(520, Math.max(360, this.width - 36));
     }
 
     private int winH() {
-        return Math.min(310, Math.max(220, this.height - 36));
+        return Math.min(330, Math.max(220, this.height - 36));
     }
 
     private int winX() {
@@ -146,10 +151,24 @@ public final class MiningTrackerGuiScreen extends Screen {
                         }
                 ));
             }
+            case HUD_LINES -> {
+                currentEntries.add(toggleHudLine("Pokaż Sesję (wykopane bloki)", "Liczba bloków wykopanych w bieżącej sesji.", config::isShowSession, config::setShowSession));
+                currentEntries.add(toggleHudLine("Pokaż Tempo (BPH)", "Predykcja bloków na godzinę z odfiltrowanym AFK.", config::isShowBph, config::setShowBph));
+                currentEntries.add(toggleHudLine("Pokaż Łącznie", "Całkowita zapisana liczba wykopanych bloków.", config::isShowTotal, config::setShowTotal));
+                currentEntries.add(toggleHudLine("Pokaż Mining Speed", "Odczytuje aktualny Mining Speed z Tab List (/widgets).", config::isShowMiningSpeed, config::setShowMiningSpeed));
+                currentEntries.add(toggleHudLine("Pokaż Mining Fortune", "Odczytuje aktualny Mining Fortune z Tab List (/widgets).", config::isShowMiningFortune, config::setShowMiningFortune));
+                currentEntries.add(toggleHudLine("Pokaż Pristine", "Odczytuje aktualny Pristine z Tab List (/widgets).", config::isShowPristine, config::setShowPristine));
+                currentEntries.add(toggleHudLine("Pokaż Sub-Fortuny", "Ore / Gemstone / Block / Dwarven Metal Fortune (gdy wykryte).", config::isShowSubFortunes, config::setShowSubFortunes));
+                currentEntries.add(toggleHudLine("Pokaż Mining & Gemstone Spread", "Wartość Mining Spread oraz Gemstone Spread z Tab List.", config::isShowSpread, config::setShowSpread));
+                currentEntries.add(toggleHudLine("Pokaż Paliwo Drilla & BP", "Pozostałe paliwo drilla oraz Breaking Power z przedmiotu w ręce.", config::isShowDrillInfo, config::setShowDrillInfo));
+                currentEntries.add(toggleHudLine("Pokaż Powdery (+zysk sesji)", "Mithril / Gemstone / Glacite Powder oraz przyrost w sesji.", config::isShowPowders, config::setShowPowders));
+                currentEntries.add(toggleHudLine("Pokaż Pickaxe Ability", "Aktywna zdolność kilofa oraz czas odnowienia.", config::isShowAbility, config::setShowAbility));
+                currentEntries.add(toggleHudLine("Pokaż Cold / Heat", "Poziom Cold (Glacite Tunnels) lub Heat (Magma Fields).", config::isShowHeatCold, config::setShowHeatCold));
+            }
             case SKYBLOCK -> {
                 currentEntries.add(new ToggleEntry(
                         "Tryb Hypixel SkyBlock (Custom Mining)",
-                        "Śledzi zmiany bloków z pakietów serwera: Gemstony, Mithril, Titanium, Hard Stone, Glacite, Umber, Tungsten i rudy.",
+                        "Śledzi pakiety serwera: Gemstony, Mithril, Titanium, Hard Stone, Glacite, Umber, Tungsten i rudy.",
                         config::isHypixelMode,
                         config::setHypixelMode
                 ));
@@ -161,7 +180,7 @@ public final class MiningTrackerGuiScreen extends Screen {
                 ));
                 currentEntries.add(new IntSliderEntry(
                         "Próg bezczynności (AFK)",
-                        "Przerwa między blokami powyżej tego progu nie zawyża czasu kopania (dodaje tylko 250ms).",
+                        "Przerwa między blokami powyżej tego progu nie zawyża BPH (dodaje 250ms).",
                         MiningTrackerConfig.MIN_IDLE_THRESHOLD_MS, MiningTrackerConfig.MAX_IDLE_THRESHOLD_MS,
                         config::getIdleThresholdMs,
                         config::setIdleThresholdMs,
@@ -169,26 +188,30 @@ public final class MiningTrackerGuiScreen extends Screen {
                 ));
                 currentEntries.add(new ToggleEntry(
                         "Tylko narzędzia górnicze",
-                        "Zlicza wykopane bloki tylko gdy trzymasz kilof/drill/łopatę/siekierę (DataComponents.TOOL lub tagi).",
+                        "Zlicza bloki tylko gdy trzymasz kilof/drill/łopatę/siekierę.",
                         config::isRequireMiningTool,
                         config::setRequireMiningTool
                 ));
+                currentEntries.add(new InfoBannerEntry(
+                        "Wskazówka: aby Mining Speed, Fortune i Pristine pokazywały się automatycznie, wpisz na Hypixelu /widgets i włącz Stats oraz Powders w Tab List."
+                ));
             }
             case STATS -> {
-                currentEntries.add(new StatsOverviewEntry(manager, config));
+                currentEntries.add(new StatsOverviewEntry(manager, skyblockStats, config));
                 currentEntries.add(new ButtonEntry(
                         "Resetuj bieżącą sesję",
-                        "Natychmiast zeruje licznik bloków sesji oraz stoper BPH.",
+                        "Zeruje licznik sesji, stoper BPH i przyrost powderów.",
                         () -> "Resetuj sesję",
                         () -> false,
                         () -> {
                             manager.resetSession();
+                            skyblockStats.resetSessionTracking();
                             MiningHudOverlay.invalidateCache();
                         }
                 ));
                 currentEntries.add(new ButtonEntry(
                         "Resetuj całkowity licznik",
-                        "Wyzeruje wszystkie zapisane bloki w pliku mining_stats.json (wymaga 2 kliknięć).",
+                        "Zeruje wszystkie zapisane bloki w mining_stats.json (2 kliknięcia).",
                         () -> confirmTotalReset ? "POTWIERDŹ RESET!" : "Wyzeruj łącznie",
                         () -> confirmTotalReset,
                         () -> {
@@ -205,6 +228,13 @@ public final class MiningTrackerGuiScreen extends Screen {
         }
     }
 
+    private ToggleEntry toggleHudLine(String name, String desc, Supplier<Boolean> getter, Consumer<Boolean> setter) {
+        return new ToggleEntry(name, desc, getter, val -> {
+            setter.accept(val);
+            MiningHudOverlay.invalidateCache();
+        });
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         graphics.fill(0, 0, this.width, this.height, 0x8806080D);
@@ -214,24 +244,19 @@ public final class MiningTrackerGuiScreen extends Screen {
         int ww = winW();
         int wh = winH();
 
-        // Main window container
         graphics.fill(wx, wy, wx + ww, wy + wh, BG_WINDOW);
         graphics.fill(wx, wy, wx + SIDEBAR_WIDTH, wy + wh, BG_SIDEBAR);
 
-        // Top gradient accent bar
-        graphics.fillGradient(wx, wy, wx + ww / 2, wy + 2, ACCENT_CYAN, ACCENT_PURPLE);
-        graphics.fillGradient(wx + ww / 2, wy, wx + ww, wy + 2, ACCENT_PURPLE, ACCENT_CYAN);
+        graphics.fill(wx, wy, wx + ww / 2, wy + 2, ACCENT_CYAN);
+        graphics.fill(wx + ww / 2, wy, wx + ww, wy + 2, ACCENT_PURPLE);
 
-        // Outer border & sidebar divider
         drawOutline(graphics, wx, wy, wx + ww, wy + wh, BORDER_SUBTLE);
         graphics.fill(wx + SIDEBAR_WIDTH, wy + 2, wx + SIDEBAR_WIDTH + 1, wy + wh - 1, BORDER_SUBTLE);
 
-        // Sidebar brand header
         graphics.text(this.font, "MINING", wx + 14, wy + 12, ACCENT_CYAN, true);
         graphics.text(this.font, "TRACKER", wx + 14 + this.font.width("MINING "), wy + 12, TEXT_PRIMARY, true);
         graphics.text(this.font, "26.2 • SKYBLOCK", wx + 14, wy + 24, TEXT_MUTED, false);
 
-        // Sidebar tabs
         int tabY = wy + 48;
         for (Tab tab : Tab.values()) {
             boolean selected = (tab == activeTab);
@@ -246,10 +271,9 @@ public final class MiningTrackerGuiScreen extends Screen {
 
             int textColor = selected ? TEXT_PRIMARY : (hovered ? 0xFFE2E8F0 : TEXT_MUTED);
             graphics.text(this.font, tab.label, wx + 18, tabY + 9, textColor, false);
-            tabY += 32;
+            tabY += 30;
         }
 
-        // Bottom sidebar button: HUD Editor
         int editorBtnX = wx + 10;
         int editorBtnY = wy + wh - 34;
         int editorBtnW = SIDEBAR_WIDTH - 20;
@@ -260,20 +284,17 @@ public final class MiningTrackerGuiScreen extends Screen {
         drawOutline(graphics, editorBtnX, editorBtnY, editorBtnX + editorBtnW, editorBtnY + editorBtnH, ACCENT_CYAN);
         drawCenteredText(graphics, "Edytuj pozycję HUD", editorBtnX + editorBtnW / 2, editorBtnY + 8, TEXT_PRIMARY);
 
-        // Content header
         int contentX = wx + SIDEBAR_WIDTH + 12;
         int contentW = ww - SIDEBAR_WIDTH - 24;
         graphics.text(this.font, activeTab.title, contentX, wy + 13, TEXT_PRIMARY, true);
         graphics.fill(wx + SIDEBAR_WIDTH + 1, wy + HEADER_HEIGHT, wx + ww - 1, wy + HEADER_HEIGHT + 1, BORDER_SUBTLE);
 
-        // Close [X] button
         int closeX = wx + ww - 24;
         int closeY = wy + 9;
         boolean closeHovered = isInRect(mouseX, mouseY, closeX, closeY, 16, 16);
         graphics.fill(closeX, closeY, closeX + 16, closeY + 16, closeHovered ? DANGER_RED : 0xFF1E2536);
         drawCenteredText(graphics, "x", closeX + 8, closeY + 4, TEXT_PRIMARY);
 
-        // Scrollable content area
         int listTop = wy + HEADER_HEIGHT + 8;
         int listBottom = wy + wh - 10;
         int listHeight = listBottom - listTop;
@@ -296,7 +317,6 @@ public final class MiningTrackerGuiScreen extends Screen {
         }
         graphics.disableScissor();
 
-        // Scrollbar indicator if needed
         if (maxScroll > 0) {
             int trackX = wx + ww - 6;
             int thumbH = Math.max(20, (int) ((listHeight / (double) totalContentHeight) * listHeight));
@@ -319,13 +339,11 @@ public final class MiningTrackerGuiScreen extends Screen {
         int ww = winW();
         int wh = winH();
 
-        // Close button
         if (isInRect(mx, my, wx + ww - 24, wy + 9, 16, 16)) {
             onClose();
             return true;
         }
 
-        // HUD Editor button
         if (isInRect(mx, my, wx + 10, wy + wh - 34, SIDEBAR_WIDTH - 20, 24)) {
             config.save();
             MiningHudOverlay.invalidateCache();
@@ -333,7 +351,6 @@ public final class MiningTrackerGuiScreen extends Screen {
             return true;
         }
 
-        // Sidebar tabs
         int tabY = wy + 48;
         for (Tab tab : Tab.values()) {
             if (isInRect(mx, my, wx + 8, tabY, SIDEBAR_WIDTH - 16, 26)) {
@@ -343,10 +360,9 @@ public final class MiningTrackerGuiScreen extends Screen {
                 }
                 return true;
             }
-            tabY += 32;
+            tabY += 30;
         }
 
-        // Content entries
         int contentX = wx + SIDEBAR_WIDTH + 12;
         int contentW = ww - SIDEBAR_WIDTH - 24;
         int listTop = wy + HEADER_HEIGHT + 8;
@@ -436,6 +452,7 @@ public final class MiningTrackerGuiScreen extends Screen {
 
     private enum Tab {
         GENERAL("Ogólne & HUD", "Wygląd i pozycja nakładki HUD"),
+        HUD_LINES("Statystyki HUD", "Wybierz statystyki wyświetlane na ekranie"),
         SKYBLOCK("Hypixel SkyBlock", "Detekcja kopania i filtr AFK"),
         STATS("Statystyki & Reset", "Podgląd na żywo i zerowanie liczników");
 
@@ -451,7 +468,7 @@ public final class MiningTrackerGuiScreen extends Screen {
     private interface OptionEntry {
         int height();
 
-        void render(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int x, int y, int width, int mouseX, int mouseY);
+        void render(GuiGraphicsExtractor graphics, Font font, int x, int y, int width, int mouseX, int mouseY);
 
         boolean mouseClicked(int x, int y, int width, double mx, double my);
     }
@@ -479,14 +496,13 @@ public final class MiningTrackerGuiScreen extends Screen {
         }
 
         @Override
-        public void render(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int x, int y, int width, int mouseX, int mouseY) {
+        public void render(GuiGraphicsExtractor graphics, Font font, int x, int y, int width, int mouseX, int mouseY) {
             boolean hovered = isInRect(mouseX, mouseY, x, y, width, height());
             graphics.fill(x, y, x + width, y + height(), hovered ? BG_CARD_HOVER : BG_CARD);
             drawOutline(graphics, x, y, x + width, y + height(), BORDER_SUBTLE);
 
             graphics.text(font, name, x + 10, y + 7, TEXT_PRIMARY, false);
-            String desc = shorten(font, description, width - 64);
-            graphics.text(font, desc, x + 10, y + 20, TEXT_MUTED, false);
+            graphics.text(font, shorten(font, description, width - 64), x + 10, y + 20, TEXT_MUTED, false);
 
             boolean enabled = getter.get();
             int pillW = 34;
@@ -516,7 +532,7 @@ public final class MiningTrackerGuiScreen extends Screen {
         private final int max;
         private final Supplier<Integer> getter;
         private final Consumer<Integer> setter;
-        private final java.util.function.Function<Integer, String> formatter;
+        private final Function<Integer, String> formatter;
 
         IntSliderEntry(
                 String name,
@@ -525,7 +541,7 @@ public final class MiningTrackerGuiScreen extends Screen {
                 int max,
                 Supplier<Integer> getter,
                 Consumer<Integer> setter,
-                java.util.function.Function<Integer, String> formatter
+                Function<Integer, String> formatter
         ) {
             this.name = name;
             this.description = description;
@@ -542,7 +558,7 @@ public final class MiningTrackerGuiScreen extends Screen {
         }
 
         @Override
-        public void render(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int x, int y, int width, int mouseX, int mouseY) {
+        public void render(GuiGraphicsExtractor graphics, Font font, int x, int y, int width, int mouseX, int mouseY) {
             boolean hovered = isInRect(mouseX, mouseY, x, y, width, height());
             graphics.fill(x, y, x + width, y + height(), hovered ? BG_CARD_HOVER : BG_CARD);
             drawOutline(graphics, x, y, x + width, y + height(), BORDER_SUBTLE);
@@ -561,7 +577,7 @@ public final class MiningTrackerGuiScreen extends Screen {
             double ratio = Math.max(0.0, Math.min(1.0, (val - min) / (double) (max - min)));
             int fillW = (int) Math.round(trackW * ratio);
             if (fillW > 0) {
-                graphics.fillGradient(trackX, trackY, trackX + fillW, trackY + 4, ACCENT_CYAN, ACCENT_PURPLE);
+                graphics.fill(trackX, trackY, trackX + fillW, trackY + 4, ACCENT_CYAN);
             }
             int knobX = trackX + Math.max(0, Math.min(trackW - 6, fillW - 3));
             graphics.fill(knobX, trackY - 2, knobX + 6, trackY + 6, TEXT_PRIMARY);
@@ -591,7 +607,7 @@ public final class MiningTrackerGuiScreen extends Screen {
         private final float step;
         private final Supplier<Float> getter;
         private final Consumer<Float> setter;
-        private final java.util.function.Function<Float, String> formatter;
+        private final Function<Float, String> formatter;
 
         FloatSliderEntry(
                 String name,
@@ -601,7 +617,7 @@ public final class MiningTrackerGuiScreen extends Screen {
                 float step,
                 Supplier<Float> getter,
                 Consumer<Float> setter,
-                java.util.function.Function<Float, String> formatter
+                Function<Float, String> formatter
         ) {
             this.name = name;
             this.description = description;
@@ -619,7 +635,7 @@ public final class MiningTrackerGuiScreen extends Screen {
         }
 
         @Override
-        public void render(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int x, int y, int width, int mouseX, int mouseY) {
+        public void render(GuiGraphicsExtractor graphics, Font font, int x, int y, int width, int mouseX, int mouseY) {
             boolean hovered = isInRect(mouseX, mouseY, x, y, width, height());
             graphics.fill(x, y, x + width, y + height(), hovered ? BG_CARD_HOVER : BG_CARD);
             drawOutline(graphics, x, y, x + width, y + height(), BORDER_SUBTLE);
@@ -638,7 +654,7 @@ public final class MiningTrackerGuiScreen extends Screen {
             double ratio = Math.max(0.0, Math.min(1.0, (val - min) / (double) (max - min)));
             int fillW = (int) Math.round(trackW * ratio);
             if (fillW > 0) {
-                graphics.fillGradient(trackX, trackY, trackX + fillW, trackY + 4, ACCENT_CYAN, ACCENT_PURPLE);
+                graphics.fill(trackX, trackY, trackX + fillW, trackY + 4, ACCENT_CYAN);
             }
             int knobX = trackX + Math.max(0, Math.min(trackW - 6, fillW - 3));
             graphics.fill(knobX, trackY - 2, knobX + 6, trackY + 6, TEXT_PRIMARY);
@@ -688,7 +704,7 @@ public final class MiningTrackerGuiScreen extends Screen {
         }
 
         @Override
-        public void render(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int x, int y, int width, int mouseX, int mouseY) {
+        public void render(GuiGraphicsExtractor graphics, Font font, int x, int y, int width, int mouseX, int mouseY) {
             boolean danger = isDanger.get();
             graphics.fill(x, y, x + width, y + height(), BG_CARD);
             drawOutline(graphics, x, y, x + width, y + height(), danger ? DANGER_RED : BORDER_SUBTLE);
@@ -718,42 +734,23 @@ public final class MiningTrackerGuiScreen extends Screen {
         }
     }
 
-    private static final class StatsOverviewEntry implements OptionEntry {
-        private final MiningTrackerManager manager;
-        private final MiningTrackerConfig config;
+    private static final class InfoBannerEntry implements OptionEntry {
+        private final String message;
 
-        StatsOverviewEntry(MiningTrackerManager manager, MiningTrackerConfig config) {
-            this.manager = manager;
-            this.config = config;
+        InfoBannerEntry(String message) {
+            this.message = message;
         }
 
         @Override
         public int height() {
-            return 72;
+            return 34;
         }
 
         @Override
-        public void render(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int x, int y, int width, int mouseX, int mouseY) {
-            MiningTrackerManager.Snapshot snap = manager.getSnapshot();
-            int halfW = (width - 6) / 2;
-
-            drawStatCard(graphics, font, x, y, halfW, 33, "Sesja",
-                    MiningHudOverlay.formatCount(snap.sessionBlocksMined(), config.isCompactNumbers()), TEXT_PRIMARY);
-            drawStatCard(graphics, font, x + halfW + 6, y, width - halfW - 6, 33, "Tempo BPH",
-                    snap.warmupComplete() ? "~" + MiningHudOverlay.formatBph(snap.bph()) : "Obliczanie...", 0xFF4ADE80);
-
-            long activeSec = snap.activeMiningTimeMs() / 1_000L;
-            String activeTime = String.format(Locale.ROOT, "%dm %02ds", activeSec / 60L, activeSec % 60L);
-            drawStatCard(graphics, font, x, y + 39, halfW, 33, "Aktywny czas", activeTime, ACCENT_CYAN);
-            drawStatCard(graphics, font, x + halfW + 6, y + 39, width - halfW - 6, 33, "Łącznie",
-                    MiningHudOverlay.formatCount(snap.totalBlocksMined(), config.isCompactNumbers()), 0xFFFBBF24);
-        }
-
-        private void drawStatCard(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int x, int y, int w, int h, String label, String value, int valueColor) {
-            graphics.fill(x, y, x + w, y + h, BG_CARD);
-            drawOutline(graphics, x, y, x + w, y + h, BORDER_SUBTLE);
-            graphics.text(font, label, x + 8, y + 5, TEXT_MUTED, false);
-            graphics.text(font, value, x + 8, y + 18, valueColor, true);
+        public void render(GuiGraphicsExtractor graphics, Font font, int x, int y, int width, int mouseX, int mouseY) {
+            graphics.fill(x, y, x + width, y + height(), 0xFF102033);
+            drawOutline(graphics, x, y, x + width, y + height(), 0xFF1D4ED8);
+            graphics.text(font, shorten(font, message, width - 16), x + 8, y + 13, 0xFF93C5FD, false);
         }
 
         @Override
@@ -762,7 +759,79 @@ public final class MiningTrackerGuiScreen extends Screen {
         }
     }
 
-    private static String shorten(net.minecraft.client.gui.Font font, String text, int maxWidth) {
+    private static final class StatsOverviewEntry implements OptionEntry {
+        private final MiningTrackerManager manager;
+        private final SkyblockMiningStats skyblockStats;
+        private final MiningTrackerConfig config;
+
+        StatsOverviewEntry(MiningTrackerManager manager, SkyblockMiningStats skyblockStats, MiningTrackerConfig config) {
+            this.manager = manager;
+            this.skyblockStats = skyblockStats;
+            this.config = config;
+        }
+
+        @Override
+        public int height() {
+            return 162;
+        }
+
+        @Override
+        public void render(GuiGraphicsExtractor graphics, Font font, int x, int y, int width, int mouseX, int mouseY) {
+            MiningTrackerManager.Snapshot snap = manager.getSnapshot();
+            SkyblockMiningStats.Snapshot sb = skyblockStats.getSnapshot();
+            int thirdW = (width - 12) / 3;
+            int halfW = (width - 6) / 2;
+
+            // Row 1: Session, BPH, Total
+            drawStatCard(graphics, font, x, y, thirdW, 33, "Sesja",
+                    MiningHudOverlay.formatCount(snap.sessionBlocksMined(), config.isCompactNumbers()), TEXT_PRIMARY);
+            drawStatCard(graphics, font, x + thirdW + 6, y, thirdW, 33, "Tempo BPH",
+                    snap.warmupComplete() ? "~" + MiningHudOverlay.formatBph(snap.bph()) : "Obliczanie...", 0xFF4ADE80);
+            drawStatCard(graphics, font, x + (thirdW + 6) * 2, y, width - (thirdW + 6) * 2, 33, "Łącznie",
+                    MiningHudOverlay.formatCount(snap.totalBlocksMined(), config.isCompactNumbers()), 0xFFFBBF24);
+
+            // Row 2: Mining Speed, Mining Fortune, Pristine
+            drawStatCard(graphics, font, x, y + 39, thirdW, 33, "Mining Speed",
+                    sb.miningSpeed() >= 0 ? "⸕" + MiningHudOverlay.formatStat(sb.miningSpeed(), false) : "—", 0xFFFACC15);
+            drawStatCard(graphics, font, x + thirdW + 6, y + 39, thirdW, 33, "Mining Fortune",
+                    sb.miningFortune() >= 0 ? "☘" + MiningHudOverlay.formatStat(sb.miningFortune(), false) : "—", 0xFFFB923C);
+            drawStatCard(graphics, font, x + (thirdW + 6) * 2, y + 39, width - (thirdW + 6) * 2, 33, "Pristine",
+                    sb.pristine() >= 0 ? "✧" + MiningHudOverlay.formatStat(sb.pristine(), true) : "—", 0xFFD946EF);
+
+            // Row 3: Active time & Fuel / Spread
+            long activeSec = snap.activeMiningTimeMs() / 1_000L;
+            String activeTime = String.format(Locale.ROOT, "%dm %02ds", activeSec / 60L, activeSec % 60L);
+            drawStatCard(graphics, font, x, y + 78, halfW, 33, "Aktywny czas", activeTime, ACCENT_CYAN);
+
+            String fuelText = sb.fuelCurrent() >= 0 && sb.fuelMax() > 0
+                    ? MiningHudOverlay.formatCount(sb.fuelCurrent(), true) + " / " + MiningHudOverlay.formatCount(sb.fuelMax(), true)
+                    : (sb.miningSpread() >= 0 ? "Spread ▚" + MiningHudOverlay.formatStat(sb.miningSpread(), false) : "—");
+            drawStatCard(graphics, font, x + halfW + 6, y + 78, width - halfW - 6, 33,
+                    sb.fuelCurrent() >= 0 ? "Paliwo Drilla" : "Mining Spread", fuelText, 0xFF86EFAC);
+
+            // Row 4: Powders
+            drawStatCard(graphics, font, x, y + 117, thirdW, 33, "Mithril Powder",
+                    sb.mithrilPowder() >= 0 ? MiningHudOverlay.formatCount(sb.mithrilPowder(), true) : "—", 0xFF2DD4BF);
+            drawStatCard(graphics, font, x + thirdW + 6, y + 117, thirdW, 33, "Gemstone Powder",
+                    sb.gemstonePowder() >= 0 ? MiningHudOverlay.formatCount(sb.gemstonePowder(), true) : "—", 0xFFF472B6);
+            drawStatCard(graphics, font, x + (thirdW + 6) * 2, y + 117, width - (thirdW + 6) * 2, 33, "Glacite Powder",
+                    sb.glacitePowder() >= 0 ? MiningHudOverlay.formatCount(sb.glacitePowder(), true) : "—", 0xFF60A5FA);
+        }
+
+        private void drawStatCard(GuiGraphicsExtractor graphics, Font font, int x, int y, int w, int h, String label, String value, int valueColor) {
+            graphics.fill(x, y, x + w, y + h, BG_CARD);
+            drawOutline(graphics, x, y, x + w, y + h, BORDER_SUBTLE);
+            graphics.text(font, shorten(font, label, w - 10), x + 8, y + 5, TEXT_MUTED, false);
+            graphics.text(font, shorten(font, value, w - 10), x + 8, y + 18, valueColor, true);
+        }
+
+        @Override
+        public boolean mouseClicked(int x, int y, int width, double mx, double my) {
+            return false;
+        }
+    }
+
+    private static String shorten(Font font, String text, int maxWidth) {
         if (maxWidth <= 20 || font.width(text) <= maxWidth) {
             return text;
         }
