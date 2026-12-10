@@ -177,7 +177,7 @@ public final class MiningTrackerConfigScreen {
                     .text(Component.literal("Wyzeruj łącznie"))
                     .action((yaclScreen, option) -> {
                         applyAndSavePending(yaclScreen, config);
-                        Minecraft.getInstance().setScreen(create(parent, true));
+                        Minecraft.getInstance().gui.setScreen(create(parent, true));
                     })
                     .build();
         }
@@ -193,7 +193,7 @@ public final class MiningTrackerConfigScreen {
                     applyAndSavePending(yaclScreen, config);
                     manager.resetTotalAndSave();
                     MiningHudOverlay.invalidateCache();
-                    Minecraft.getInstance().setScreen(create(parent, false));
+                    Minecraft.getInstance().gui.setScreen(create(parent, false));
                 })
                 .build();
     }
