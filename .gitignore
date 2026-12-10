@@ -1,0 +1,28 @@
+# Gradle
+.gradle/
+build/
+out/
+classes/
+
+# IDE
+*.launch
+.idea/
+*.iml
+*.ipr
+*.iws
+.settings/
+.vscode/
+bin/
+.classpath
+.project
+
+# OS
+*.DS_Store
+Thumbs.db
+
+# Fabric / Minecraft
+run/
+hs_err_*.log
+replay_*.log
+*.hprof
+*.jfr
