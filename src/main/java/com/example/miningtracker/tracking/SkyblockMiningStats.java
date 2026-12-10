@@ -12,20 +12,28 @@ import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.PlayerScoreEntry;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.ScoreHolder;
 import net.minecraft.world.scores.Scoreboard;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -56,8 +64,8 @@ public final class SkyblockMiningStats {
     private static final Pattern GLACITE_POWDER_PATTERN = Pattern.compile("Glacite(?: Powder)?:\\s*([\\d,.]+)");
 
     private static final Pattern AREA_PATTERN = Pattern.compile("^Area:\\s*(.+)$");
-    private static final Pattern COLD_PATTERN = Pattern.compile("Cold:\\s*(-?[\\d,.]+)");
-    private static final Pattern HEAT_PATTERN = Pattern.compile("Heat:\\s*([\\d,.]+)");
+    private static final Pattern COLD_PATTERN = Pattern.compile("Cold:\\s*[^\\d-]*(-?[\\d,.]+)");
+    private static final Pattern HEAT_PATTERN = Pattern.compile("Heat:\\s*[^\\d-]*([\\d,.]+)");
     private static final Pattern WIND_DIR_PATTERN = Pattern.compile("(?:Gone with the Wind|Wind)\\s*[:\\[(]?\\s*([NSEW]{1,2}|North|South|East|West)", Pattern.CASE_INSENSITIVE);
     private static final Pattern ABILITY_TAB_PATTERN = Pattern.compile("Pickaxe Ability:\\s*(.+?)(?:\\s*\\(([^)]+)\\)|:\\s*(Available|Ready|\\d+s))?$");
     private static final Pattern ABILITY_SUBLINE_PATTERN = Pattern.compile("^(.+?)(?:\\s*\\(([^)]+)\\)|:\\s*(Available|Ready|\\d+s))$");
@@ -74,13 +82,83 @@ public final class SkyblockMiningStats {
     private static final Pattern SACK_STORED_PATTERN = Pattern.compile("Stored:\\s*([\\d,]+)");
     private static final Pattern SACK_TIER_PATTERN = Pattern.compile("(Rough|Flawed|Fine|Flawless|Perfect)(?:\\s+[A-Za-z]+\\s+Gemstone)?:\\s*([\\d,]+)");
     private static final Pattern SACK_CHAT_DELTA_PATTERN = Pattern.compile("([+-][\\d,]+)\\s+(Rough|Flawed|Fine|Flawless|Perfect)\\s+([A-Za-z]+)\\s+Gemstone");
+    private static final Pattern SACK_RESOURCE_DELTA_PATTERN = Pattern.compile("^\\s*([+-][\\d,]+)\\s+([A-Za-z' ]+?)\\s*(?:\\(|$)");
 
     private static final Pattern PRISTINE_PROC_PATTERN = Pattern.compile("PRISTINE!\\s+You found\\s+.*?Flawed\\s+([A-Za-z]+)\\s+Gemstone\\s+x(\\d+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern COMMISSION_PATTERN = Pattern.compile("^(.+?):\\s*(\\d+(?:\\.\\d+)?%|DONE)$");
+    private static final Pattern PUZZLER_PATTERN = Pattern.compile("^\\[NPC\\] Puzzler:\\s*((?:▲|▶|◀|▼){10})$");
+    private static final Pattern FETCHUR_PATTERN = Pattern.compile("^\\[NPC\\] Fetchur:\\s*(?:its|theyre)\\s+([a-zA-Z, \\-]+)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MUNCHER_PATTERN = Pattern.compile("^\\[NPC\\] Fossil Muncher:\\s*the fossil i want\\s+([a-zA-Z, \\-]+)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CORPSE_LOOT_PATTERN = Pattern.compile("([A-Z]+)\\s+CORPSE LOOT!");
 
     private static final Set<String> GEMSTONE_TYPES = Set.of(
             "ruby", "amber", "sapphire", "jade", "amethyst", "topaz",
             "jasper", "opal", "onyx", "aquamarine", "citrine", "peridot"
+    );
+
+    private static final Map<String, String> MINING_SACK_PRODUCTS = Map.ofEntries(
+            Map.entry("mithril", "MITHRIL_ORE"),
+            Map.entry("enchanted mithril", "ENCHANTED_MITHRIL"),
+            Map.entry("pure mithril", "PURE_MITHRIL"),
+            Map.entry("titanium", "TITANIUM_ORE"),
+            Map.entry("enchanted titanium", "ENCHANTED_TITANIUM"),
+            Map.entry("hard stone", "HARD_STONE"),
+            Map.entry("enchanted hard stone", "ENCHANTED_HARD_STONE"),
+            Map.entry("glacite", "GLACITE"),
+            Map.entry("enchanted glacite", "ENCHANTED_GLACITE"),
+            Map.entry("umber", "UMBER"),
+            Map.entry("enchanted umber", "ENCHANTED_UMBER"),
+            Map.entry("tungsten", "TUNGSTEN"),
+            Map.entry("enchanted tungsten", "ENCHANTED_TUNGSTEN"),
+            Map.entry("coal", "COAL"),
+            Map.entry("enchanted coal", "ENCHANTED_COAL"),
+            Map.entry("iron ingot", "IRON_INGOT"),
+            Map.entry("enchanted iron", "ENCHANTED_IRON"),
+            Map.entry("gold ingot", "GOLD_INGOT"),
+            Map.entry("enchanted gold", "ENCHANTED_GOLD"),
+            Map.entry("diamond", "DIAMOND"),
+            Map.entry("enchanted diamond", "ENCHANTED_DIAMOND"),
+            Map.entry("emerald", "EMERALD"),
+            Map.entry("enchanted emerald", "ENCHANTED_EMERALD"),
+            Map.entry("lapis lazuli", "INK_SACK:4"),
+            Map.entry("enchanted lapis lazuli", "ENCHANTED_LAPIS_LAZULI"),
+            Map.entry("redstone", "REDSTONE"),
+            Map.entry("enchanted redstone", "ENCHANTED_REDSTONE"),
+            Map.entry("nether quartz", "QUARTZ"),
+            Map.entry("enchanted quartz", "ENCHANTED_QUARTZ"),
+            Map.entry("obsidian", "OBSIDIAN"),
+            Map.entry("enchanted obsidian", "ENCHANTED_OBSIDIAN"),
+            Map.entry("cobblestone", "COBBLESTONE"),
+            Map.entry("enchanted cobblestone", "ENCHANTED_COBBLESTONE"),
+            Map.entry("netherrack", "NETHERRACK"),
+            Map.entry("end stone", "END_STONE"),
+            Map.entry("sulphur", "SULPHUR_ORE")
+    );
+
+    private static final Map<String, String> FETCHUR_ANSWERS = Map.ofEntries(
+            Map.entry("yellow and see through", "Żółte szkło (Yellow Stained Glass)"),
+            Map.entry("circular and sometimes moves", "Kompas (Compass)"),
+            Map.entry("expensive minerals", "Mithril"),
+            Map.entry("useful during celebrations", "Fajerwerk (Firework Rocket)"),
+            Map.entry("hot and gives energy", "Kawa (Cheap / Decent / Black Coffee)"),
+            Map.entry("tall and can be opened", "Drzwi drewniane / żelazne (Wooden / Iron Door)"),
+            Map.entry("brown and fluffy", "Królicza łapka (Rabbit's Foot)"),
+            Map.entry("explosive but more than usual", "Superboom TNT"),
+            Map.entry("wearable and grows", "Dynia (Pumpkin)"),
+            Map.entry("shiny and makes sparks", "Krzesiwo (Flint and Steel)"),
+            Map.entry("green and some dudes trade stuff for it", "Szmaragd (Emerald)"),
+            Map.entry("red and soft", "Czerwona wełna (Red Wool)")
+    );
+
+    private static final Map<String, String> MUNCHER_ANSWERS = Map.of(
+            "lived underground and dug tunnels", "Claw Fossil",
+            "had a really fancy tail", "Clubbed Fossil",
+            "was the king of his kind", "Footprint Fossil",
+            "lived underwater", "Helix Fossil",
+            "was kinda spiny u know", "Spine Fossil",
+            "lived in herds and was quite woolly", "Tusk Fossil",
+            "is pretty rough to look at", "Ugly Fossil",
+            "had a really pointy beak", "Webbed Fossil"
     );
 
     private static final long POLL_INTERVAL_MS = 500L;
@@ -138,9 +216,13 @@ public final class SkyblockMiningStats {
 
     private long sessionPristineProcs = 0L;
     private long sessionPristineFlawedCount = 0L;
+    private double sessionMiningSackCoins = 0.0;
     private long sessionPowderChests = 0L;
     private long blocksSinceMineshaft = 0L;
     private long sessionMineshaftsFound = 0L;
+    private boolean coldAlarmTriggered = false;
+    private boolean sawColdInPoll = false;
+    private String lastAreaName = "";
 
     private String lobbyEvent = "";
     private boolean doublePowderActive = false;
@@ -164,10 +246,12 @@ public final class SkyblockMiningStats {
         this.initialGlacitePowder = this.glacitePowder;
         this.sessionPristineProcs = 0L;
         this.sessionPristineFlawedCount = 0L;
+        this.sessionMiningSackCoins = 0.0;
         this.sessionFlawedByGemType.clear();
         this.sessionPowderChests = 0L;
         this.sessionMineshaftsFound = 0L;
         this.blocksSinceMineshaft = 0L;
+        this.coldAlarmTriggered = false;
         this.revision++;
     }
 
@@ -187,11 +271,14 @@ public final class SkyblockMiningStats {
         this.coldSampleValue = Double.NaN;
         this.coldSampleTimestampMs = 0L;
         this.coldFreezeSecondsRemaining = -1L;
+        this.coldAlarmTriggered = false;
         this.heat = Double.NaN;
         this.windDirection = "";
         this.lobbyEvent = "";
         this.doublePowderActive = false;
         this.activeCommissions.clear();
+        this.lastAreaName = "";
+        MiningRouteManager.getInstance().clearLobbyMarkers();
         this.revision++;
     }
 
@@ -209,11 +296,15 @@ public final class SkyblockMiningStats {
 
         MiningTrackerConfig cfg = MiningTrackerConfig.getInstance();
 
-        // 1. Live [Sacks] hover gemstone deltas
+        // 1. Live [Sacks] hover gemstone & mining sack resource deltas
         if (raw.contains("[Sacks]")) {
-            long delta = parseSacksHoverDelta(message);
-            if (delta != 0L) {
-                MiningTrackerManager.getInstance().addSackGemstonesDelta(delta);
+            SackDeltaResult result = parseSacksHoverDelta(message);
+            if (result.gemstoneRoughDelta() != 0L) {
+                MiningTrackerManager.getInstance().addSackGemstonesDelta(result.gemstoneRoughDelta());
+            }
+            if (result.miningCoinsDelta() > 0.0) {
+                this.sessionMiningSackCoins += result.miningCoinsDelta();
+                this.revision++;
             }
         }
 
@@ -235,12 +326,87 @@ public final class SkyblockMiningStats {
             }
         }
 
-        // 3. Powder Chests (Crystal Hollows) + optional spam hiding
+        // 3. Powder Chests (Crystal Hollows) + 3D highlight trigger + optional spam hiding
+        if (raw.contains("You uncovered a treasure chest!")) {
+            MiningRouteManager.getInstance().recordPowderChestUncovered();
+        } else if (raw.contains("You have successfully picked the lock on this chest!")) {
+            Minecraft client = Minecraft.getInstance();
+            MiningRouteManager.getInstance().removeNearestPowderChest(client.player != null ? client.player.blockPosition() : null);
+        }
         if (cfg.isTrackPowderChests()) {
             if (raw.contains("You uncovered a treasure chest!")
                     || raw.contains("You have successfully picked the lock on this chest!")) {
                 this.sessionPowderChests++;
                 this.revision++;
+            }
+        }
+
+        // 3b. Glacite Campfire cold reset & Mineshaft Corpse loot
+        if (raw.contains("The warmth of the campfire reduced your")) {
+            this.cold = 0.0;
+            this.coldSampleValue = Double.NaN;
+            this.coldSampleTimestampMs = 0L;
+            this.coldFreezeSecondsRemaining = -1L;
+            this.coldAlarmTriggered = false;
+            this.revision++;
+        }
+        Matcher corpseLoot = CORPSE_LOOT_PATTERN.matcher(raw);
+        if (corpseLoot.find()) {
+            Minecraft client = Minecraft.getInstance();
+            MiningRouteManager.getInstance().markCorpseLooted(
+                    corpseLoot.group(1),
+                    client.player != null ? client.player.blockPosition() : null
+            );
+        }
+
+        // 3c. Dwarven / Glacite Solvers (Puzzler, Fetchur, Fossil Muncher)
+        if (cfg.isPuzzlerSolver()) {
+            Matcher puzzler = PUZZLER_PATTERN.matcher(raw.trim());
+            if (puzzler.matches()) {
+                int px = 181;
+                int pz = 135;
+                for (char c : puzzler.group(1).toCharArray()) {
+                    if (c == '▲') pz++;
+                    else if (c == '▼') pz--;
+                    else if (c == '◀') px++;
+                    else if (c == '▶') px--;
+                }
+                BlockPos targetPos = new BlockPos(px, 195, pz);
+                MiningRouteManager.getInstance().setPuzzlerPos(targetPos);
+                Minecraft client = Minecraft.getInstance();
+                if (client.level != null) {
+                    client.execute(() -> {
+                        if (client.level != null) {
+                            client.level.setBlockAndUpdate(targetPos, Blocks.EMERALD_BLOCK.defaultBlockState());
+                        }
+                    });
+                }
+                if (client.player != null) {
+                    client.player.sendSystemMessage(Component.literal(
+                            "§b[MiningTracker] §aPuzzler rozwiązanie: §f" + px + ", 195, " + pz));
+                }
+            }
+        }
+        if (cfg.isFetchurSolver()) {
+            Matcher fetchur = FETCHUR_PATTERN.matcher(raw.trim());
+            if (fetchur.find()) {
+                String key = fetchur.group(1).toLowerCase(Locale.ROOT).trim();
+                String ans = FETCHUR_ANSWERS.getOrDefault(key, fetchur.group(1));
+                Minecraft client = Minecraft.getInstance();
+                if (client.player != null) {
+                    client.player.sendSystemMessage(Component.literal(
+                            "§b[MiningTracker] §eFetchur potrzebuje: §a" + ans));
+                }
+            }
+            Matcher muncher = MUNCHER_PATTERN.matcher(raw.trim());
+            if (muncher.find()) {
+                String key = muncher.group(1).toLowerCase(Locale.ROOT).trim();
+                String ans = MUNCHER_ANSWERS.getOrDefault(key, muncher.group(1));
+                Minecraft client = Minecraft.getInstance();
+                if (client.player != null) {
+                    client.player.sendSystemMessage(Component.literal(
+                            "§b[MiningTracker] §eFossil Muncher chce: §a" + ans));
+                }
             }
         }
 
@@ -376,29 +542,56 @@ public final class SkyblockMiningStats {
         ));
     }
 
-    private long parseSacksHoverDelta(Component root) {
-        long totalDelta = 0L;
+    private SackDeltaResult parseSacksHoverDelta(Component root) {
+        long gemDelta = 0L;
+        double miningCoinsDelta = 0.0;
+        MiningTrackerConfig cfg = MiningTrackerConfig.getInstance();
+        BazaarPriceService bazaar = BazaarPriceService.getInstance();
+
         HoverEvent hover = root.getStyle().getHoverEvent();
         if (hover instanceof HoverEvent.ShowText showText) {
             String hoverStr = ChatFormatting.stripFormatting(showText.value().getString());
             if (hoverStr != null) {
                 for (String line : hoverStr.split("\n")) {
-                    Matcher m = SACK_CHAT_DELTA_PATTERN.matcher(line);
-                    if (m.find()) {
-                        long count = parseSignedLong(m.group(1));
-                        String tier = m.group(2);
-                        String gemType = m.group(3).toLowerCase(Locale.ROOT);
+                    Matcher gm = SACK_CHAT_DELTA_PATTERN.matcher(line);
+                    if (gm.find()) {
+                        long count = parseSignedLong(gm.group(1));
+                        String tier = gm.group(2);
+                        String gemType = gm.group(3).toLowerCase(Locale.ROOT);
                         if (GEMSTONE_TYPES.contains(gemType)) {
-                            totalDelta += count * tierMultiplier(tier);
+                            gemDelta += count * tierMultiplier(tier);
+                        }
+                        continue;
+                    }
+
+                    if (cfg.isIncludeMiningSackProfit()) {
+                        Matcher rm = SACK_RESOURCE_DELTA_PATTERN.matcher(line);
+                        if (rm.find()) {
+                            long count = parseSignedLong(rm.group(1));
+                            if (count > 0L) {
+                                String itemKey = rm.group(2).toLowerCase(Locale.ROOT).trim();
+                                String productId = MINING_SACK_PRODUCTS.get(itemKey);
+                                if (productId != null) {
+                                    double unitPrice = bazaar.getProductPrice(productId, 0.0);
+                                    if (unitPrice > 0.0) {
+                                        miningCoinsDelta += count * unitPrice;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
         for (Component sibling : root.getSiblings()) {
-            totalDelta += parseSacksHoverDelta(sibling);
+            SackDeltaResult sub = parseSacksHoverDelta(sibling);
+            gemDelta += sub.gemstoneRoughDelta();
+            miningCoinsDelta += sub.miningCoinsDelta();
         }
-        return totalDelta;
+        return new SackDeltaResult(gemDelta, miningCoinsDelta);
+    }
+
+    private record SackDeltaResult(long gemstoneRoughDelta, double miningCoinsDelta) {
     }
 
     public synchronized void tick(Minecraft client) {
@@ -436,15 +629,125 @@ public final class SkyblockMiningStats {
         lastPollTimestampMs = now;
 
         long prevHash = computeStateHash();
+        this.sawColdInPoll = false;
 
         parseTabList(client);
         parseScoreboard(client.level);
+        handleAreaTransition(client);
         parseHeldItemLore(client.player.getMainHandItem());
         scanOpenGemstoneSack(client);
+        scanMineshaftCorpses(client);
+        updateColdDefaultAndAlarm(now);
         updateColdFreezeTimer(now);
 
         if (computeStateHash() != prevHash) {
             revision++;
+        }
+    }
+
+    private void handleAreaTransition(Minecraft client) {
+        String current = this.areaName == null ? "" : this.areaName.trim();
+        if (current.isEmpty() || current.equals(this.lastAreaName)) {
+            if (current.toLowerCase(Locale.ROOT).contains("mineshaft") && client.player != null) {
+                MiningRouteManager.getInstance().setMineshaftExitIfUnset(client.player.blockPosition());
+            }
+            return;
+        }
+        String prevLower = this.lastAreaName.toLowerCase(Locale.ROOT);
+        String currLower = current.toLowerCase(Locale.ROOT);
+        this.lastAreaName = current;
+
+        if (currLower.contains("mineshaft") || prevLower.contains("mineshaft")) {
+            MiningRouteManager.getInstance().clearLobbyMarkers();
+            this.coldAlarmTriggered = false;
+            if (currLower.contains("mineshaft") && client.player != null) {
+                MiningRouteManager.getInstance().setMineshaftExitIfUnset(client.player.blockPosition());
+            }
+        }
+    }
+
+    private void scanMineshaftCorpses(Minecraft client) {
+        if (!MiningTrackerConfig.getInstance().isMineshaftCorpseFinder()
+                || client.level == null
+                || client.player == null) {
+            return;
+        }
+        String areaLower = this.areaName.toLowerCase(Locale.ROOT);
+        if (!areaLower.contains("mineshaft")) {
+            return;
+        }
+        for (Entity entity : client.level.entitiesForRendering()) {
+            if (!(entity instanceof ArmorStand stand)) {
+                continue;
+            }
+            if (stand.hasCustomName() || stand.isInvisible()) {
+                continue;
+            }
+            ItemStack head = stand.getItemBySlot(EquipmentSlot.HEAD);
+            if (head.isEmpty()) {
+                continue;
+            }
+            MiningRouteManager.CorpseKind kind = detectCorpseKind(head);
+            if (kind != null && (client.player.hasLineOfSight(stand) || stand.distanceToSqr(client.player) <= 1024.0)) {
+                MiningRouteManager.getInstance().registerCorpse(stand.blockPosition().above(), kind);
+            }
+        }
+    }
+
+    private static MiningRouteManager.CorpseKind detectCorpseKind(ItemStack head) {
+        CustomData customData = head.get(DataComponents.CUSTOM_DATA);
+        if (customData != null) {
+            CompoundTag tag = customData.copyTag();
+            String id = tag.getString("id").orElse("");
+            if (id.isEmpty()) {
+                id = tag.getCompoundOrEmpty("ExtraAttributes").getString("id").orElse("");
+            }
+            switch (id) {
+                case "LAPIS_ARMOR_HELMET" -> { return MiningRouteManager.CorpseKind.LAPIS; }
+                case "ARMOR_OF_YOG_HELMET" -> { return MiningRouteManager.CorpseKind.UMBER; }
+                case "MINERAL_HELMET" -> { return MiningRouteManager.CorpseKind.TUNGSTEN; }
+                case "VANGUARD_HELMET" -> { return MiningRouteManager.CorpseKind.VANGUARD; }
+                default -> {}
+            }
+        }
+        String name = ChatFormatting.stripFormatting(head.getHoverName().getString());
+        if (name != null) {
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (lower.contains("lapis")) return MiningRouteManager.CorpseKind.LAPIS;
+            if (lower.contains("yog") || lower.contains("umber")) return MiningRouteManager.CorpseKind.UMBER;
+            if (lower.contains("mineral") || lower.contains("tungsten")) return MiningRouteManager.CorpseKind.TUNGSTEN;
+            if (lower.contains("vanguard")) return MiningRouteManager.CorpseKind.VANGUARD;
+        }
+        return null;
+    }
+
+    private void updateColdDefaultAndAlarm(long now) {
+        String areaLower = this.areaName.toLowerCase(Locale.ROOT);
+        boolean inColdArea = areaLower.contains("glacite")
+                || areaLower.contains("mineshaft")
+                || areaLower.contains("base camp");
+        if (!this.sawColdInPoll) {
+            if (inColdArea) {
+                if (Double.isNaN(this.cold)) {
+                    this.cold = 0.0;
+                }
+            } else {
+                this.cold = Double.NaN;
+                this.coldAlarmTriggered = false;
+            }
+        }
+        if (Double.isNaN(this.cold)) {
+            return;
+        }
+        int threshold = MiningTrackerConfig.getInstance().getHighColdThreshold();
+        double absCold = Math.abs(this.cold);
+        if (threshold > 0 && absCold >= threshold) {
+            if (!this.coldAlarmTriggered) {
+                this.coldAlarmTriggered = true;
+                triggerAlert("UWAGA COLD: -" + Math.round(absCold) + "❄!", 0.75F);
+            }
+        } else if (absCold < Math.max(0, threshold - 10)) {
+            this.coldAlarmTriggered = false;
         }
     }
 
@@ -660,7 +963,8 @@ public final class SkyblockMiningStats {
             if (coldMatcher.find()) {
                 double parsedCold = parseDoubleSafe(coldMatcher.group(1), Double.NaN);
                 if (!Double.isNaN(parsedCold)) {
-                    this.cold = parsedCold;
+                    this.cold = -Math.abs(parsedCold);
+                    this.sawColdInPoll = true;
                 }
             }
 
@@ -716,10 +1020,31 @@ public final class SkyblockMiningStats {
             return;
         }
 
-        boolean foundHeat = false;
-        String foundEvent = "";
-        String foundWind = "";
-
+        Set<String> lines = new LinkedHashSet<>();
+        for (PlayerScoreEntry entry : scoreboard.listPlayerScores(objective)) {
+            if (entry.display() != null) {
+                String disp = ChatFormatting.stripFormatting(entry.display().getString());
+                if (disp != null && !disp.isBlank()) {
+                    lines.add(disp);
+                }
+            }
+            PlayerTeam team = scoreboard.getPlayersTeam(entry.owner());
+            if (team != null) {
+                String affixed = ChatFormatting.stripFormatting(team.getPlayerPrefix().getString() + team.getPlayerSuffix().getString());
+                if (affixed != null && !affixed.isBlank()) {
+                    lines.add(affixed);
+                }
+                String full = ChatFormatting.stripFormatting(team.getPlayerPrefix().getString() + entry.owner() + team.getPlayerSuffix().getString());
+                if (full != null && !full.isBlank()) {
+                    lines.add(full);
+                }
+            } else {
+                String ownerStr = ChatFormatting.stripFormatting(entry.owner());
+                if (ownerStr != null && !ownerStr.isBlank()) {
+                    lines.add(ownerStr);
+                }
+            }
+        }
         for (ScoreHolder holder : scoreboard.getTrackedPlayers()) {
             if (!scoreboard.listPlayerScores(holder).containsKey(objective)) {
                 continue;
@@ -728,11 +1053,17 @@ public final class SkyblockMiningStats {
             String rawLine = team != null
                     ? team.getPlayerPrefix().getString() + holder.getScoreboardName() + team.getPlayerSuffix().getString()
                     : holder.getScoreboardName();
-            String line = ChatFormatting.stripFormatting(rawLine);
-            if (line == null || line.isBlank()) {
-                continue;
+            String stripped = ChatFormatting.stripFormatting(rawLine);
+            if (stripped != null && !stripped.isBlank()) {
+                lines.add(stripped);
             }
+        }
 
+        boolean foundHeat = false;
+        String foundEvent = "";
+        String foundWind = "";
+
+        for (String line : lines) {
             Matcher heatMatcher = HEAT_PATTERN.matcher(line);
             if (heatMatcher.find()) {
                 double parsedHeat = parseDoubleSafe(heatMatcher.group(1), Double.NaN);
@@ -746,7 +1077,8 @@ public final class SkyblockMiningStats {
             if (coldMatcher.find()) {
                 double parsedCold = parseDoubleSafe(coldMatcher.group(1), Double.NaN);
                 if (!Double.isNaN(parsedCold)) {
-                    this.cold = parsedCold;
+                    this.cold = -Math.abs(parsedCold);
+                    this.sawColdInPoll = true;
                 }
             }
 
@@ -951,7 +1283,9 @@ public final class SkyblockMiningStats {
         }
 
         double fromSacks = (mining.sessionSackGemstonesGained() / 80.0) * bazaar.getAverageFlawedGemPrice(fallback);
-        return Math.max(fromTypedPristine, fromSacks);
+        double gemCoins = Math.max(fromTypedPristine, fromSacks);
+        double miningSackCoins = cfg.isIncludeMiningSackProfit() ? sb.sessionMiningSackCoins() : 0.0;
+        return gemCoins + miningSackCoins;
     }
 
     private static String normalizeAbilityKey(String ability) {
@@ -1082,6 +1416,7 @@ public final class SkyblockMiningStats {
         h = 31L * h + abilityReadyTimestampMs;
         h = 31L * h + sessionPristineProcs;
         h = 31L * h + sessionPristineFlawedCount;
+        h = 31L * h + Math.round(sessionMiningSackCoins);
         h = 31L * h + sessionPowderChests;
         h = 31L * h + blocksSinceMineshaft;
         h = 31L * h + sessionMineshaftsFound;
@@ -1149,6 +1484,7 @@ public final class SkyblockMiningStats {
                 breakingPower,
                 sessionPristineProcs,
                 sessionPristineFlawedCount,
+                sessionMiningSackCoins,
                 Map.copyOf(sessionFlawedByGemType),
                 sessionPowderChests,
                 blocksSinceMineshaft,
@@ -1192,6 +1528,7 @@ public final class SkyblockMiningStats {
             int breakingPower,
             long sessionPristineProcs,
             long sessionPristineFlawedCount,
+            double sessionMiningSackCoins,
             Map<String, Long> sessionFlawedByGemType,
             long sessionPowderChests,
             long blocksSinceMineshaft,

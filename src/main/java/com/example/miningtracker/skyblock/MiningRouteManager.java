@@ -12,6 +12,8 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,7 +28,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
@@ -40,24 +45,41 @@ public final class MiningRouteManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Type WAYPOINT_LIST_TYPE = new TypeToken<List<RouteWaypoint>>() {}.getType();
     private static final Pattern COORD_LINE_PATTERN = Pattern.compile("(-?\\d+)[,\\s]+(-?\\d+)[,\\s]+(-?\\d+)");
+    private static final String DEFAULT_ROUTE_NAME = "Domyślna";
+    private static final long POWDER_CHEST_WAIT_EXPIRY_MS = 6_000L;
+    private static final long PUZZLER_EXPIRY_MS = 60_000L;
 
     private static MiningRouteManager instance;
 
     private final Path routePath;
+    private final Path routesPath;
+    private final Map<String, List<RouteWaypoint>> namedRoutes = new LinkedHashMap<>();
     private final List<RouteWaypoint> waypoints = new ArrayList<>();
     private final List<StructureMarker> structureMarkers = new ArrayList<>();
+    private final List<BlockPos> powderChests = new ArrayList<>();
+    private final List<CorpseMarker> corpseMarkers = new ArrayList<>();
 
+    private String activeRouteName = DEFAULT_ROUTE_NAME;
     private int activeIndex = 0;
     private long lastAdvanceTimestampMs = 0L;
 
     private Vec3 firstCompassOrigin = null;
     private Vec3 firstCompassDir = null;
 
+    private int waitingForPowderChestCount = 0;
+    private long lastPowderChestTriggerMs = 0L;
+
+    private BlockPos puzzlerPos = null;
+    private long puzzlerSetTimestampMs = 0L;
+
+    private BlockPos mineshaftExitPos = null;
+
     private MiningRouteManager() {
-        this.routePath = FabricLoader.getInstance()
+        Path cfgDir = FabricLoader.getInstance()
                 .getConfigDir()
-                .resolve("miningtracker")
-                .resolve("route.json");
+                .resolve("miningtracker");
+        this.routePath = cfgDir.resolve("route.json");
+        this.routesPath = cfgDir.resolve("routes.json");
         load();
     }
 
@@ -70,36 +92,64 @@ public final class MiningRouteManager {
 
     public synchronized void load() {
         waypoints.clear();
-        if (!Files.exists(routePath)) {
-            return;
-        }
-        try {
-            String json = Files.readString(routePath, StandardCharsets.UTF_8);
-            List<RouteWaypoint> loaded = GSON.fromJson(json, WAYPOINT_LIST_TYPE);
-            if (loaded != null) {
-                waypoints.addAll(loaded);
+        namedRoutes.clear();
+        activeRouteName = DEFAULT_ROUTE_NAME;
+
+        if (Files.exists(routesPath)) {
+            try {
+                String json = Files.readString(routesPath, StandardCharsets.UTF_8);
+                RoutesFileData data = GSON.fromJson(json, RoutesFileData.class);
+                if (data != null && data.routes != null && !data.routes.isEmpty()) {
+                    for (Map.Entry<String, List<RouteWaypoint>> e : data.routes.entrySet()) {
+                        String name = (e.getKey() == null || e.getKey().isBlank()) ? DEFAULT_ROUTE_NAME : e.getKey().trim();
+                        namedRoutes.put(name, e.getValue() != null ? new ArrayList<>(e.getValue()) : new ArrayList<>());
+                    }
+                    if (data.activeRouteName != null && namedRoutes.containsKey(data.activeRouteName)) {
+                        activeRouteName = data.activeRouteName;
+                    } else {
+                        activeRouteName = namedRoutes.keySet().iterator().next();
+                    }
+                    waypoints.addAll(namedRoutes.getOrDefault(activeRouteName, List.of()));
+                    clampIndex();
+                    return;
+                }
+            } catch (Exception e) {
+                LOGGER.warn("Nie udalo sie wczytac profili tras {}", routesPath, e);
             }
-            clampIndex();
-        } catch (Exception e) {
-            LOGGER.warn("Nie udalo sie wczytac trasy {}", routePath, e);
         }
+
+        if (Files.exists(routePath)) {
+            try {
+                String json = Files.readString(routePath, StandardCharsets.UTF_8);
+                List<RouteWaypoint> loaded = GSON.fromJson(json, WAYPOINT_LIST_TYPE);
+                if (loaded != null) {
+                    waypoints.addAll(loaded);
+                }
+            } catch (Exception e) {
+                LOGGER.warn("Nie udalo sie wczytac trasy {}", routePath, e);
+            }
+        }
+        namedRoutes.put(activeRouteName, new ArrayList<>(waypoints));
+        clampIndex();
     }
 
     private void save() {
         try {
-            Path parent = routePath.getParent();
+            namedRoutes.put(activeRouteName, new ArrayList<>(waypoints));
+            Path parent = routesPath.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            Path tmp = routePath.resolveSibling("route.json.tmp");
-            Files.writeString(tmp, GSON.toJson(waypoints), StandardCharsets.UTF_8);
+            RoutesFileData data = new RoutesFileData(activeRouteName, namedRoutes);
+            Path tmp = routesPath.resolveSibling("routes.json.tmp");
+            Files.writeString(tmp, GSON.toJson(data), StandardCharsets.UTF_8);
             try {
-                Files.move(tmp, routePath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                Files.move(tmp, routesPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (AtomicMoveNotSupportedException e) {
-                Files.move(tmp, routePath, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(tmp, routesPath, StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException e) {
-            LOGGER.error("Nie udalo sie zapisac trasy {}", routePath, e);
+            LOGGER.error("Nie udalo sie zapisac tras {}", routesPath, e);
         }
     }
 
@@ -249,6 +299,88 @@ public final class MiningRouteManager {
         save();
     }
 
+    public synchronized List<String> getRouteNames() {
+        return List.copyOf(namedRoutes.keySet());
+    }
+
+    public synchronized String getActiveRouteName() {
+        return activeRouteName;
+    }
+
+    public synchronized boolean switchRoute(String name) {
+        if (name == null || name.isBlank()) {
+            return false;
+        }
+        String trimmed = name.trim();
+        if (!namedRoutes.containsKey(trimmed)) {
+            return false;
+        }
+        namedRoutes.put(activeRouteName, new ArrayList<>(waypoints));
+        activeRouteName = trimmed;
+        waypoints.clear();
+        waypoints.addAll(namedRoutes.getOrDefault(activeRouteName, List.of()));
+        activeIndex = 0;
+        save();
+        return true;
+    }
+
+    public synchronized String cycleRoute() {
+        if (namedRoutes.size() <= 1) {
+            return activeRouteName;
+        }
+        List<String> names = new ArrayList<>(namedRoutes.keySet());
+        int idx = names.indexOf(activeRouteName);
+        String next = names.get((idx + 1) % names.size());
+        switchRoute(next);
+        return activeRouteName;
+    }
+
+    public synchronized void saveCurrentAs(String name) {
+        if (name == null || name.isBlank()) {
+            return;
+        }
+        String trimmed = name.trim();
+        namedRoutes.put(activeRouteName, new ArrayList<>(waypoints));
+        activeRouteName = trimmed;
+        namedRoutes.put(trimmed, new ArrayList<>(waypoints));
+        save();
+    }
+
+    public synchronized boolean deleteRoute(String name) {
+        if (name == null || namedRoutes.size() <= 1 || !namedRoutes.containsKey(name)) {
+            return false;
+        }
+        namedRoutes.remove(name);
+        if (activeRouteName.equals(name)) {
+            activeRouteName = namedRoutes.keySet().iterator().next();
+            waypoints.clear();
+            waypoints.addAll(namedRoutes.getOrDefault(activeRouteName, List.of()));
+            activeIndex = 0;
+        }
+        save();
+        return true;
+    }
+
+    public synchronized String exportToClipboard() {
+        JsonArray arr = new JsonArray();
+        for (RouteWaypoint wp : waypoints) {
+            JsonObject obj = new JsonObject();
+            obj.addProperty("x", wp.x());
+            obj.addProperty("y", wp.y());
+            obj.addProperty("z", wp.z());
+            obj.addProperty("r", 0);
+            obj.addProperty("g", 215);
+            obj.addProperty("b", 255);
+            JsonObject opts = new JsonObject();
+            opts.addProperty("name", wp.name());
+            obj.add("options", opts);
+            arr.add(obj);
+        }
+        String json = GSON.toJson(arr);
+        Minecraft.getInstance().keyboardHandler.setClipboard(json);
+        return json;
+    }
+
     public synchronized void addStructureMarker(BlockPos pos, String label, int color) {
         if (pos == null) return;
         structureMarkers.removeIf(m -> m.label.equals(label) && m.pos().distSqr(pos) < 9.0);
@@ -259,6 +391,117 @@ public final class MiningRouteManager {
         structureMarkers.clear();
         firstCompassOrigin = null;
         firstCompassDir = null;
+    }
+
+    /**
+     * Clears all lobby-scoped temporary markers (e.g. Mineshaft Portal, structures,
+     * powder chests, Puzzler, Mineshaft exit & corpses) when switching lobbies or entering/leaving a Mineshaft.
+     */
+    public synchronized void clearLobbyMarkers() {
+        structureMarkers.clear();
+        firstCompassOrigin = null;
+        firstCompassDir = null;
+        powderChests.clear();
+        waitingForPowderChestCount = 0;
+        puzzlerPos = null;
+        mineshaftExitPos = null;
+        corpseMarkers.clear();
+    }
+
+    public synchronized void clearMineshaftState() {
+        mineshaftExitPos = null;
+        corpseMarkers.clear();
+    }
+
+    public synchronized void setMineshaftExitIfUnset(BlockPos pos) {
+        if (pos != null && mineshaftExitPos == null) {
+            mineshaftExitPos = pos.immutable();
+        }
+    }
+
+    public synchronized void registerCorpse(BlockPos pos, CorpseKind kind) {
+        if (pos == null || kind == null) return;
+        for (CorpseMarker existing : corpseMarkers) {
+            if (existing.pos().distSqr(pos) <= 4.0) {
+                return;
+            }
+        }
+        corpseMarkers.add(new CorpseMarker(pos.getX(), pos.getY(), pos.getZ(), kind, false));
+    }
+
+    public synchronized void markCorpseLooted(String kindKeyword, BlockPos playerPos) {
+        int bestIdx = -1;
+        double bestDist = Double.MAX_VALUE;
+        String upper = kindKeyword == null ? "" : kindKeyword.toUpperCase(Locale.ROOT);
+        for (int i = 0; i < corpseMarkers.size(); i++) {
+            CorpseMarker m = corpseMarkers.get(i);
+            if (m.looted()) continue;
+            if (!upper.isEmpty() && !m.kind().name().equals(upper)) continue;
+            double d = playerPos != null ? m.pos().distSqr(playerPos) : 0.0;
+            if (d < bestDist) {
+                bestDist = d;
+                bestIdx = i;
+            }
+        }
+        if (bestIdx >= 0) {
+            CorpseMarker m = corpseMarkers.get(bestIdx);
+            corpseMarkers.set(bestIdx, new CorpseMarker(m.x(), m.y(), m.z(), m.kind(), true));
+        }
+    }
+
+    public synchronized void recordPowderChestUncovered() {
+        long now = System.currentTimeMillis();
+        if (now - lastPowderChestTriggerMs > POWDER_CHEST_WAIT_EXPIRY_MS) {
+            waitingForPowderChestCount = 0;
+        }
+        waitingForPowderChestCount++;
+        lastPowderChestTriggerMs = now;
+    }
+
+    public synchronized void onBlockStateUpdate(BlockPos pos, BlockState newState, BlockPos playerPos) {
+        if (pos == null || newState == null) return;
+        if (newState.isAir() || !newState.is(Blocks.CHEST)) {
+            powderChests.removeIf(p -> p.equals(pos));
+            if (puzzlerPos != null && puzzlerPos.equals(pos)) {
+                puzzlerPos = null;
+            }
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (waitingForPowderChestCount > 0 && (now - lastPowderChestTriggerMs) <= POWDER_CHEST_WAIT_EXPIRY_MS) {
+            if (playerPos == null || pos.distSqr(playerPos) <= 144.0) {
+                BlockPos immutable = pos.immutable();
+                if (!powderChests.contains(immutable)) {
+                    powderChests.add(immutable);
+                }
+                waitingForPowderChestCount = Math.max(0, waitingForPowderChestCount - 1);
+            }
+        }
+    }
+
+    public synchronized void removeNearestPowderChest(BlockPos playerPos) {
+        if (playerPos == null || powderChests.isEmpty()) return;
+        int bestIdx = -1;
+        double bestDist = 64.0;
+        for (int i = 0; i < powderChests.size(); i++) {
+            double d = powderChests.get(i).distSqr(playerPos);
+            if (d <= bestDist) {
+                bestDist = d;
+                bestIdx = i;
+            }
+        }
+        if (bestIdx >= 0) {
+            powderChests.remove(bestIdx);
+        }
+    }
+
+    public synchronized void setPuzzlerPos(BlockPos pos) {
+        this.puzzlerPos = pos != null ? pos.immutable() : null;
+        this.puzzlerSetTimestampMs = System.currentTimeMillis();
+    }
+
+    public synchronized void clearPuzzlerPos() {
+        this.puzzlerPos = null;
     }
 
     /**
@@ -340,12 +583,63 @@ public final class MiningRouteManager {
 
     public synchronized RouteSnapshot getSnapshot() {
         clampIndex();
+        if (puzzlerPos != null && (System.currentTimeMillis() - puzzlerSetTimestampMs) > PUZZLER_EXPIRY_MS) {
+            puzzlerPos = null;
+        }
         return new RouteSnapshot(
+                activeRouteName,
                 List.copyOf(waypoints),
                 activeIndex,
                 List.copyOf(structureMarkers),
-                firstCompassOrigin != null
+                firstCompassOrigin != null,
+                List.copyOf(powderChests),
+                puzzlerPos,
+                mineshaftExitPos,
+                List.copyOf(corpseMarkers)
         );
+    }
+
+    public enum CorpseKind {
+        LAPIS("Lapis (Darmowy)", 0xFF3B82F6),
+        UMBER("Umber (Umber Key)", 0xFFF59E0B),
+        TUNGSTEN("Tungsten (Tungsten Key)", 0xFFD1D5DB),
+        VANGUARD("Vanguard (Skeleton Key)", 0xFF22D3EE);
+
+        private final String displayName;
+        private final int color;
+
+        CorpseKind(String displayName, int color) {
+            this.displayName = displayName;
+            this.color = color;
+        }
+
+        public String displayName() {
+            return displayName;
+        }
+
+        public int color() {
+            return color;
+        }
+    }
+
+    public record CorpseMarker(int x, int y, int z, CorpseKind kind, boolean looted) {
+        public BlockPos pos() {
+            return new BlockPos(x, y, z);
+        }
+
+        public Vec3 center() {
+            return new Vec3(x + 0.5, y + 1.0, z + 0.5);
+        }
+    }
+
+    private static final class RoutesFileData {
+        String activeRouteName;
+        Map<String, List<RouteWaypoint>> routes;
+
+        RoutesFileData(String activeRouteName, Map<String, List<RouteWaypoint>> routes) {
+            this.activeRouteName = activeRouteName;
+            this.routes = routes;
+        }
     }
 
     public record RouteWaypoint(int x, int y, int z, String name) {
@@ -369,10 +663,15 @@ public final class MiningRouteManager {
     }
 
     public record RouteSnapshot(
+            String activeRouteName,
             List<RouteWaypoint> waypoints,
             int activeIndex,
             List<StructureMarker> structureMarkers,
-            boolean hasFirstCompassRay
+            boolean hasFirstCompassRay,
+            List<BlockPos> powderChests,
+            BlockPos puzzlerPos,
+            BlockPos mineshaftExitPos,
+            List<CorpseMarker> corpseMarkers
     ) {
     }
 

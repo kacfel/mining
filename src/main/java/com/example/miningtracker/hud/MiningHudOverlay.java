@@ -9,6 +9,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import org.joml.Matrix3x2fStack;
 
@@ -127,7 +128,84 @@ public final class MiningHudOverlay implements HudElement {
             textY += lineHeight + LINE_SPACING;
         }
 
+        if (config.isShowCrystalHollowsMap()) {
+            renderCrystalHollowsMiniMap(graphics, font, boxWidth);
+        }
+
         pose.popMatrix();
+    }
+
+    private void renderCrystalHollowsMiniMap(GuiGraphicsExtractor graphics, Font font, int hudWidth) {
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
+        if (player == null) {
+            return;
+        }
+        String areaLower = skyblockStats.getSnapshot().areaName().toLowerCase(Locale.ROOT);
+        boolean inCh = areaLower.contains("crystal")
+                || areaLower.contains("nucleus")
+                || areaLower.contains("jungle")
+                || areaLower.contains("mithril deposits")
+                || areaLower.contains("goblin holdout")
+                || areaLower.contains("precursor")
+                || areaLower.contains("magma fields");
+        if (!inCh) {
+            return;
+        }
+
+        final int mapSize = 72;
+        final int mapX = hudWidth + 8;
+        final int mapY = 0;
+
+        // Outer border + dark slate backing
+        graphics.fill(mapX - 1, mapY - 1, mapX + mapSize + 1, mapY + mapSize + 1, 0xFF38BDF8);
+        graphics.fill(mapX, mapY, mapX + mapSize, mapY + mapSize, 0xCC0D1017);
+
+        // 4 Quadrants of Crystal Hollows (202..823)
+        int half = mapSize / 2;
+        graphics.fill(mapX, mapY, mapX + half, mapY + half, 0x3322C55E);                 // Jungle (NW)
+        graphics.fill(mapX + half, mapY, mapX + mapSize, mapY + half, 0x332DD4BF);       // Mithril Deposits (NE)
+        graphics.fill(mapX, mapY + half, mapX + half, mapY + mapSize, 0x33F97316);       // Goblin Holdout (SW)
+        graphics.fill(mapX + half, mapY + half, mapX + mapSize, mapY + mapSize, 0x3360A5FA); // Precursor (SE)
+
+        // Crystal Nucleus center square (X/Z ~463..563 out of 202..823)
+        int nucMin = toMapCoord(463.0, mapSize);
+        int nucMax = toMapCoord(563.0, mapSize);
+        graphics.fill(mapX + nucMin, mapY + nucMin, mapX + nucMax, mapY + nucMax, 0x55A855F7);
+
+        // Waypoints & structure markers
+        MiningRouteManager.RouteSnapshot route = MiningRouteManager.getInstance().getSnapshot();
+        List<MiningRouteManager.RouteWaypoint> wps = route.waypoints();
+        for (int i = 0; i < wps.size(); i++) {
+            MiningRouteManager.RouteWaypoint wp = wps.get(i);
+            int wx = mapX + toMapCoord(wp.x(), mapSize);
+            int wy = mapY + toMapCoord(wp.z(), mapSize);
+            int color = (i == route.activeIndex()) ? 0xFF4ADE80 : 0xAA38BDF8;
+            graphics.fill(wx - 1, wy - 1, wx + 2, wy + 2, color);
+        }
+        for (MiningRouteManager.StructureMarker marker : route.structureMarkers()) {
+            int sx = mapX + toMapCoord(marker.x(), mapSize);
+            int sy = mapY + toMapCoord(marker.z(), mapSize);
+            graphics.fill(sx - 2, sy - 2, sx + 2, sy + 2, marker.color());
+        }
+
+        // Player dot + look direction tick
+        int px = mapX + toMapCoord(player.getX(), mapSize);
+        int py = mapY + toMapCoord(player.getZ(), mapSize);
+        double rad = Math.toRadians(player.getYRot());
+        int dirX = (int) Math.round(-Math.sin(rad) * 4.0);
+        int dirY = (int) Math.round(Math.cos(rad) * 4.0);
+        graphics.fill(px + dirX - 1, py + dirY - 1, px + dirX + 1, py + dirY + 1, 0xFFFACC15);
+        graphics.fill(px - 1, py - 1, px + 2, py + 2, 0xFFFFFFFF);
+
+        // Y-level / Magma tag
+        String yLabel = "Y:" + Math.round(player.getY()) + (player.getY() < 64 ? " Magma" : "");
+        graphics.text(font, yLabel, mapX + 3, mapY + mapSize - font.lineHeight - 1, 0xFFE2E8F0, true);
+    }
+
+    private static int toMapCoord(double worldCoord, int mapSize) {
+        double norm = (worldCoord - 202.0) / 621.0;
+        return Math.max(1, Math.min(mapSize - 2, (int) Math.round(norm * (mapSize - 2))));
     }
 
     private void refreshCacheIfNeeded(Font font, boolean holdingTool) {
@@ -268,7 +346,9 @@ public final class MiningHudOverlay implements HudElement {
             }
 
             if (config.isShowPristineCoins() && config.isTrackPristineAndCoins()
-                    && (sb.sessionPristineProcs() > 0L || mining.sessionSackGemstonesGained() > 0L)) {
+                    && (sb.sessionPristineProcs() > 0L
+                    || mining.sessionSackGemstonesGained() > 0L
+                    || sb.sessionMiningSackCoins() > 0.0)) {
                 double estimatedCoins = SkyblockMiningStats.computeSessionCoins(mining, sb, config);
                 String line = "Zysk: " + formatCount(Math.round(estimatedCoins), true) + "c";
                 if (mining.warmupComplete() && mining.activeMiningTimeMs() > 0L) {
@@ -334,8 +414,16 @@ public final class MiningHudOverlay implements HudElement {
 
             if (config.isShowHeatCold()) {
                 if (!Double.isNaN(sb.cold())) {
-                    int coldColor = Math.abs(sb.cold()) >= config.getHighColdThreshold() ? COLOR_ALERT_RED : COLOR_THERMAL;
-                    String coldLine = "Cold: " + formatStat(sb.cold(), false) + "❄";
+                    double absCold = Math.abs(sb.cold());
+                    long roundedCold = Math.round(absCold);
+                    int coldColor = (config.getHighColdThreshold() > 0 && absCold >= config.getHighColdThreshold())
+                            ? COLOR_ALERT_RED
+                            : COLOR_THERMAL;
+                    String coldStr = roundedCold == 0L ? "0" : ("-" + roundedCold);
+                    String coldLine = "Cold: " + coldStr + "❄";
+                    if (config.getHighColdThreshold() > 0 && absCold >= config.getHighColdThreshold()) {
+                        coldLine += " (!)";
+                    }
                     if (config.isShowColdFreezeTimer() && sb.coldFreezeSecondsRemaining() > 0L) {
                         long s = sb.coldFreezeSecondsRemaining();
                         coldLine += String.format(Locale.ROOT, " (zamarz. ~%dm %02ds)", s / 60L, s % 60L);

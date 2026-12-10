@@ -1,5 +1,6 @@
 package com.example.miningtracker.mixin;
 
+import com.example.miningtracker.skyblock.MiningRouteManager;
 import com.example.miningtracker.tracking.MiningTrackerManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -36,6 +37,7 @@ public abstract class ClientPacketListenerMixin {
         BlockState oldState = level.getBlockState(pos);
         BlockState newState = packet.getBlockState();
         MiningTrackerManager.getInstance().onServerBlockUpdate(player, pos, oldState, newState);
+        MiningRouteManager.getInstance().onBlockStateUpdate(pos, newState, player.blockPosition());
     }
 
     @Inject(method = "handleChunkBlocksUpdate", at = @At("HEAD"))
@@ -51,9 +53,12 @@ public abstract class ClientPacketListenerMixin {
         }
 
         MiningTrackerManager manager = MiningTrackerManager.getInstance();
+        MiningRouteManager routeManager = MiningRouteManager.getInstance();
+        BlockPos playerPos = player.blockPosition();
         packet.runUpdates((pos, newState) -> {
             BlockState oldState = level.getBlockState(pos);
             manager.onServerBlockUpdate(player, pos, oldState, newState);
+            routeManager.onBlockStateUpdate(pos, newState, playerPos);
         });
     }
 }

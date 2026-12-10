@@ -7,6 +7,7 @@ import com.example.miningtracker.hud.HudEditorScreen;
 import com.example.miningtracker.hud.MiningHudOverlay;
 import com.example.miningtracker.render.MiningWaypointRenderer;
 import com.example.miningtracker.skyblock.BazaarPriceService;
+import com.example.miningtracker.skyblock.FossilExcavatorSolver;
 import com.example.miningtracker.skyblock.MiningRouteManager;
 import com.example.miningtracker.storage.SessionHistoryStorage;
 import com.example.miningtracker.storage.StatsStorage;
@@ -21,11 +22,15 @@ import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.lwjgl.glfw.GLFW;
@@ -76,6 +81,21 @@ public final class MiningTrackerClient implements ClientModInitializer {
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, HUD_ELEMENT_ID, hudOverlay);
         MiningWaypointRenderer.register();
         MiningTrackerCommand.register(config, manager);
+
+        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+            if (screen instanceof AbstractContainerScreen<?> containerScreen
+                    && FossilExcavatorSolver.isFossilExcavatorScreen(containerScreen)) {
+                ScreenEvents.afterExtract(screen).register((s, graphics, mouseX, mouseY, tickProgress) ->
+                        FossilExcavatorSolver.renderOverlay(containerScreen, graphics));
+            }
+        });
+
+        UseBlockCallback.EVENT.register((player, level, hand, hitResult) -> {
+            if (level.isClientSide() && level.getBlockState(hitResult.getBlockPos()).is(Blocks.CHEST)) {
+                routeManager.removeNearestPowderChest(hitResult.getBlockPos());
+            }
+            return InteractionResult.PASS;
+        });
 
         UseItemCallback.EVENT.register((player, level, hand) -> {
             if (level.isClientSide()

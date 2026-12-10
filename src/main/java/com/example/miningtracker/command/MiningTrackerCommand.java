@@ -179,7 +179,69 @@ public final class MiningTrackerCommand {
                                                     .withStyle(ChatFormatting.YELLOW)
                                     );
                                     return Command.SINGLE_SUCCESS;
-                                })))
+                                }))
+                        .then(ClientCommands.literal("export")
+                                .executes(context -> {
+                                    MiningRouteManager routeMgr = MiningRouteManager.getInstance();
+                                    routeMgr.exportToClipboard();
+                                    context.getSource().sendFeedback(
+                                            Component.literal("[MiningTracker] Skopiowano trasę \"" + routeMgr.getActiveRouteName()
+                                                            + "\" (" + routeMgr.getSnapshot().waypoints().size() + " pkt) do schowka.")
+                                                    .withStyle(ChatFormatting.GREEN)
+                                    );
+                                    return Command.SINGLE_SUCCESS;
+                                }))
+                        .then(ClientCommands.literal("list")
+                                .executes(context -> {
+                                    MiningRouteManager routeMgr = MiningRouteManager.getInstance();
+                                    context.getSource().sendFeedback(
+                                            Component.literal("[MiningTracker] Profile tras: "
+                                                            + String.join(", ", routeMgr.getRouteNames())
+                                                            + " (aktywny: " + routeMgr.getActiveRouteName() + ")")
+                                                    .withStyle(ChatFormatting.AQUA)
+                                    );
+                                    return Command.SINGLE_SUCCESS;
+                                }))
+                        .then(ClientCommands.literal("save")
+                                .then(ClientCommands.argument("name", StringArgumentType.greedyString())
+                                        .executes(context -> {
+                                            String name = StringArgumentType.getString(context, "name");
+                                            MiningRouteManager.getInstance().saveCurrentAs(name);
+                                            MiningHudOverlay.invalidateCache();
+                                            context.getSource().sendFeedback(
+                                                    Component.literal("[MiningTracker] Zapisano trasę jako profil: " + name)
+                                                            .withStyle(ChatFormatting.GREEN)
+                                            );
+                                            return Command.SINGLE_SUCCESS;
+                                        })))
+                        .then(ClientCommands.literal("load")
+                                .then(ClientCommands.argument("name", StringArgumentType.greedyString())
+                                        .executes(context -> {
+                                            String name = StringArgumentType.getString(context, "name");
+                                            boolean ok = MiningRouteManager.getInstance().switchRoute(name);
+                                            MiningHudOverlay.invalidateCache();
+                                            context.getSource().sendFeedback(
+                                                    Component.literal(ok
+                                                            ? "[MiningTracker] Przełączono na profil trasy: " + name
+                                                            : "[MiningTracker] Nie znaleziono profilu trasy: " + name)
+                                                            .withStyle(ok ? ChatFormatting.GREEN : ChatFormatting.RED)
+                                            );
+                                            return Command.SINGLE_SUCCESS;
+                                        })))
+                        .then(ClientCommands.literal("delete")
+                                .then(ClientCommands.argument("name", StringArgumentType.greedyString())
+                                        .executes(context -> {
+                                            String name = StringArgumentType.getString(context, "name");
+                                            boolean ok = MiningRouteManager.getInstance().deleteRoute(name);
+                                            MiningHudOverlay.invalidateCache();
+                                            context.getSource().sendFeedback(
+                                                    Component.literal(ok
+                                                            ? "[MiningTracker] Usunięto profil trasy: " + name
+                                                            : "[MiningTracker] Nie można usunąć profilu (brak nazwy lub to jedyny profil).")
+                                                            .withStyle(ok ? ChatFormatting.YELLOW : ChatFormatting.RED)
+                                            );
+                                            return Command.SINGLE_SUCCESS;
+                                        }))))
                 .then(ClientCommands.literal("reset")
                         .then(ClientCommands.literal("session")
                                 .executes(context -> {

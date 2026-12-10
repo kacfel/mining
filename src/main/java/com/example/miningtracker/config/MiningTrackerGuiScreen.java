@@ -198,6 +198,7 @@ public final class MiningTrackerGuiScreen extends Screen {
                 currentEntries.add(toggleHudLine("Kierunek wiatru (GWTW)", "Wskaźnik czy patrzysz w stronę wiatru (+600 Speed).", config::isShowWindDirection, config::setShowWindDirection));
                 currentEntries.add(toggleHudLine("Cold / Heat", "Poziom Cold (Glacite Tunnels) lub Heat (Magma Fields).", config::isShowHeatCold, config::setShowHeatCold));
                 currentEntries.add(toggleHudLine("Timer zamarznięcia (Cold)", "Szacowany czas do osiągnięcia -100❄ w Glacite.", config::isShowColdFreezeTimer, config::setShowColdFreezeTimer));
+                currentEntries.add(toggleHudLine("Mini-Mapa Crystal Hollows (2D)", "Czytelna mini-mapa z kwadrantami, waypointami i graczem.", config::isShowCrystalHollowsMap, config::setShowCrystalHollowsMap));
             }
             case ABILITY_ALERTS -> {
                 currentEntries.add(new DynamicInfoBannerEntry(() -> String.format(
@@ -279,7 +280,7 @@ public final class MiningTrackerGuiScreen extends Screen {
                 ));
                 currentEntries.add(new IntSliderEntry(
                         "Alert wysokiego Cold (Glacite)",
-                        "Podświetla Cold na czerwono od tej wartości w górę.",
+                        "Podświetla Cold na czerwono oraz odtwarza dźwiękowy alarm ostrzegawczy.",
                         0, 95,
                         config::getHighColdThreshold,
                         config::setHighColdThreshold,
@@ -334,6 +335,15 @@ public final class MiningTrackerGuiScreen extends Screen {
                         config::isTrackPristineAndCoins,
                         config::setTrackPristineAndCoins
                 ));
+                currentEntries.add(new ToggleEntry(
+                        "Zysk z Mining Sack (Mithril/Rudy/Glacite)",
+                        "Uwzględnia zysk Bazaar ze wszystkich surowców wpadających do Mining Sack.",
+                        config::isIncludeMiningSackProfit,
+                        val -> {
+                            config.setIncludeMiningSackProfit(val);
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
                 currentEntries.add(new IntSliderEntry(
                         "Cena zapasowa 1 Flawed Gem (Coins)",
                         "Używana gdy Bazaar API jest wyłączone/offline (domyślnie 240c NPC).",
@@ -375,6 +385,12 @@ public final class MiningTrackerGuiScreen extends Screen {
                         config::setTrackPowderChests
                 ));
                 currentEntries.add(new ToggleEntry(
+                        "Podświetlaj Powder Chesty (3D)",
+                        "Rysuje złote obramowanie 3D wokół nieotwartych skrzynek w CH.",
+                        config::isHighlightPowderChests,
+                        config::setHighlightPowderChests
+                ));
+                currentEntries.add(new ToggleEntry(
                         "Ukryj spam Powder Chestów na czacie",
                         "Wycisza drobne komunikaty ze skrzynek (licznik nadal je zlicza!).",
                         config::isHideChestChatSpam,
@@ -385,9 +401,20 @@ public final class MiningTrackerGuiScreen extends Screen {
                 MiningRouteManager routeMgr = MiningRouteManager.getInstance();
                 currentEntries.add(new DynamicInfoBannerEntry(() -> {
                     MiningRouteManager.RouteSnapshot rs = routeMgr.getSnapshot();
-                    String base = "Trasa: " + rs.waypoints().size() + " pkt | Markery: " + rs.structureMarkers().size();
+                    String base = "Profil: " + rs.activeRouteName() + " | Pkt: " + rs.waypoints().size() + " | Markery: " + rs.structureMarkers().size();
                     return routeFeedback.isEmpty() ? base : routeFeedback;
                 }));
+                currentEntries.add(new ButtonEntry(
+                        "Przełącz profil trasy",
+                        "Zmienia zapisany profil trasy (zapisuj profile przez /mt route save <nazwa>).",
+                        routeMgr::getActiveRouteName,
+                        () -> false,
+                        () -> {
+                            String next = routeMgr.cycleRoute();
+                            routeFeedback = "Aktywny profil: " + next;
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
                 currentEntries.add(new ToggleEntry(
                         "Renderuj trasę 3D w świecie",
                         "Pokazuje boxy waypointów, etykiety i linie prowadzące (Coleweight).",
@@ -431,6 +458,16 @@ public final class MiningTrackerGuiScreen extends Screen {
                         }
                 ));
                 currentEntries.add(new ButtonEntry(
+                        "Eksportuj trasę do schowka",
+                        "Kopiuje aktywną trasę jako Coleweight JSON do schowka (Ctrl+V).",
+                        () -> "Eksportuj (Ctrl+C)",
+                        () -> false,
+                        () -> {
+                            routeMgr.exportToClipboard();
+                            routeFeedback = "Skopiowano trasę (" + routeMgr.getSnapshot().waypoints().size() + " pkt) do schowka!";
+                        }
+                ));
+                currentEntries.add(new ButtonEntry(
                         "Dodaj punkt pod stopami",
                         "Dodaje blok, na którym stoisz, na koniec bieżącej trasy.",
                         () -> "Dodaj punkt",
@@ -438,6 +475,16 @@ public final class MiningTrackerGuiScreen extends Screen {
                         () -> {
                             routeMgr.addWaypointAtPlayer(Minecraft.getInstance().player, null);
                             routeFeedback = "Dodano punkt! Razem: " + routeMgr.getSnapshot().waypoints().size();
+                            MiningHudOverlay.invalidateCache();
+                        }
+                ));
+                currentEntries.add(new ButtonEntry(
+                        "Poprzedni punkt trasy",
+                        "Ręcznie cofa wskaźnik na poprzedni waypoint (lub /mt route prev).",
+                        () -> "Poprzedni",
+                        () -> false,
+                        () -> {
+                            routeMgr.prevWaypoint();
                             MiningHudOverlay.invalidateCache();
                         }
                 ));
@@ -450,6 +497,36 @@ public final class MiningTrackerGuiScreen extends Screen {
                             routeMgr.nextWaypoint();
                             MiningHudOverlay.invalidateCache();
                         }
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Wykrywacz zwłok w Mineshaft (3D)",
+                        "Oznacza Lapis/Umber/Tungsten/Vanguard Corpse i oznacza złupione.",
+                        config::isMineshaftCorpseFinder,
+                        config::setMineshaftCorpseFinder
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Auto-znacznik wyjścia z Mineshafta",
+                        "Zaznacza punkt wyjścia po wejściu do Mineshafta i czyści stary portal.",
+                        config::isMineshaftAutoExitWaypoint,
+                        config::setMineshaftAutoExitWaypoint
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Solver Puzzler (Dwarven Mines)",
+                        "Rozwiązuje strzałki [NPC] Puzzler i podświetla właściwy blok 3D.",
+                        config::isPuzzlerSolver,
+                        config::setPuzzlerSolver
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Helper Fetchur & Fossil Muncher",
+                        "Podpowiada dokładny przedmiot dla Fetchura oraz Fossil Munchera na czacie.",
+                        config::isFetchurSolver,
+                        config::setFetchurSolver
+                ));
+                currentEntries.add(new ToggleEntry(
+                        "Solver Fossil Excavator (GUI)",
+                        "Podświetla na zielono najlepsze pola do dłutowania w Fossil Excavatorze.",
+                        config::isFossilExcavatorSolver,
+                        config::setFossilExcavatorSolver
                 ));
                 currentEntries.add(new ButtonEntry(
                         "Wyczyść trasę i markery",

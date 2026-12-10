@@ -101,6 +101,16 @@ public final class MiningTrackerConfig {
     private boolean showMineshaftCounter = true;
     private boolean showRouteStatus = true;
 
+    // Nowe funkcje Hypixel Mining QoL / Solvery / Mapa CH / Mineshaft
+    private boolean showCrystalHollowsMap = true;
+    private boolean highlightPowderChests = true;
+    private boolean mineshaftCorpseFinder = true;
+    private boolean mineshaftAutoExitWaypoint = true;
+    private boolean puzzlerSolver = true;
+    private boolean fetchurSolver = true;
+    private boolean fossilExcavatorSolver = true;
+    private boolean includeMiningSackProfit = true;
+
     private MiningTrackerConfig() {
     }
 
@@ -341,4 +351,28 @@ public final class MiningTrackerConfig {
 
     public synchronized boolean isShowRouteStatus() { return showRouteStatus; }
     public synchronized void setShowRouteStatus(boolean showRouteStatus) { this.showRouteStatus = showRouteStatus; }
+
+    public synchronized boolean isShowCrystalHollowsMap() { return showCrystalHollowsMap; }
+    public synchronized void setShowCrystalHollowsMap(boolean showCrystalHollowsMap) { this.showCrystalHollowsMap = showCrystalHollowsMap; }
+
+    public synchronized boolean isHighlightPowderChests() { return highlightPowderChests; }
+    public synchronized void setHighlightPowderChests(boolean highlightPowderChests) { this.highlightPowderChests = highlightPowderChests; }
+
+    public synchronized boolean isMineshaftCorpseFinder() { return mineshaftCorpseFinder; }
+    public synchronized void setMineshaftCorpseFinder(boolean mineshaftCorpseFinder) { this.mineshaftCorpseFinder = mineshaftCorpseFinder; }
+
+    public synchronized boolean isMineshaftAutoExitWaypoint() { return mineshaftAutoExitWaypoint; }
+    public synchronized void setMineshaftAutoExitWaypoint(boolean mineshaftAutoExitWaypoint) { this.mineshaftAutoExitWaypoint = mineshaftAutoExitWaypoint; }
+
+    public synchronized boolean isPuzzlerSolver() { return puzzlerSolver; }
+    public synchronized void setPuzzlerSolver(boolean puzzlerSolver) { this.puzzlerSolver = puzzlerSolver; }
+
+    public synchronized boolean isFetchurSolver() { return fetchurSolver; }
+    public synchronized void setFetchurSolver(boolean fetchurSolver) { this.fetchurSolver = fetchurSolver; }
+
+    public synchronized boolean isFossilExcavatorSolver() { return fossilExcavatorSolver; }
+    public synchronized void setFossilExcavatorSolver(boolean fossilExcavatorSolver) { this.fossilExcavatorSolver = fossilExcavatorSolver; }
+
+    public synchronized boolean isIncludeMiningSackProfit() { return includeMiningSackProfit; }
+    public synchronized void setIncludeMiningSackProfit(boolean includeMiningSackProfit) { this.includeMiningSackProfit = includeMiningSackProfit; }
 }

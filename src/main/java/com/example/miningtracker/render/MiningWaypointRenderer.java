@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.TextGizmo;
@@ -59,6 +60,61 @@ public final class MiningWaypointRenderer {
                     marker.center().add(0.0, 1.15, 0.0),
                     TextGizmo.Style.forColorAndCentered(marker.color())
             ).setAlwaysOnTop();
+        }
+
+        if (cfg.isHighlightPowderChests()) {
+            for (BlockPos chestPos : snap.powderChests()) {
+                AABB box = new AABB(chestPos);
+                Gizmos.cuboid(box, GizmoStyle.strokeAndFill(0xFFFACC15, 2.5F, 0x55FACC15)).setAlwaysOnTop();
+                Vec3 center = new Vec3(chestPos.getX() + 0.5, chestPos.getY() + 0.5, chestPos.getZ() + 0.5);
+                double dist = Math.sqrt(player.position().distanceToSqr(center));
+                Gizmos.billboardText(
+                        "Powder Chest (" + Math.round(dist) + "m)",
+                        center.add(0.0, 0.95, 0.0),
+                        TextGizmo.Style.forColorAndCentered(0xFFFACC15)
+                ).setAlwaysOnTop();
+            }
+        }
+
+        if (cfg.isPuzzlerSolver() && snap.puzzlerPos() != null) {
+            BlockPos pPos = snap.puzzlerPos();
+            AABB box = new AABB(pPos);
+            Gizmos.cuboid(box, GizmoStyle.strokeAndFill(0xFF4ADE80, 3.0F, 0x664ADE80)).setAlwaysOnTop();
+            Vec3 center = new Vec3(pPos.getX() + 0.5, pPos.getY() + 0.5, pPos.getZ() + 0.5);
+            Gizmos.billboardText(
+                    "Puzzler (Rozbij)",
+                    center.add(0.0, 1.05, 0.0),
+                    TextGizmo.Style.forColorAndCentered(0xFF4ADE80)
+            ).setAlwaysOnTop();
+        }
+
+        if (cfg.isMineshaftAutoExitWaypoint() && snap.mineshaftExitPos() != null) {
+            BlockPos exit = snap.mineshaftExitPos();
+            AABB box = new AABB(exit);
+            Gizmos.cuboid(box, GizmoStyle.strokeAndFill(0xFF22D3EE, 2.5F, 0x4422D3EE)).setAlwaysOnTop();
+            Vec3 center = new Vec3(exit.getX() + 0.5, exit.getY() + 0.5, exit.getZ() + 0.5);
+            double dist = Math.sqrt(player.position().distanceToSqr(center));
+            Gizmos.billboardText(
+                    "Wyjście Mineshaft (" + Math.round(dist) + "m)",
+                    center.add(0.0, 1.25, 0.0),
+                    TextGizmo.Style.forColorAndCentered(0xFF22D3EE)
+            ).setAlwaysOnTop();
+        }
+
+        if (cfg.isMineshaftCorpseFinder()) {
+            for (MiningRouteManager.CorpseMarker corpse : snap.corpseMarkers()) {
+                if (corpse.looted()) continue;
+                int color = corpse.kind().color();
+                int fill = (color & 0x00FFFFFF) | 0x44000000;
+                AABB box = new AABB(corpse.pos()).inflate(0.15, 0.6, 0.15);
+                Gizmos.cuboid(box, GizmoStyle.strokeAndFill(color, 2.5F, fill)).setAlwaysOnTop();
+                double dist = Math.sqrt(player.position().distanceToSqr(corpse.center()));
+                Gizmos.billboardText(
+                        corpse.kind().displayName() + " (" + Math.round(dist) + "m)",
+                        corpse.center().add(0.0, 1.15, 0.0),
+                        TextGizmo.Style.forColorAndCentered(color)
+                ).setAlwaysOnTop();
+            }
         }
     }
 
